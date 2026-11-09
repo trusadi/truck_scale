@@ -168,7 +168,7 @@ export type Operations = {
   notifications: Notification[];
   audit: Event[];
 };
-export type Role = "admin" | "supervisor" | "operator";
+export type Role = "admin" | "supervisor" | "operator" | "planner" | "guard";
 export type Actor = {
   email: string;
   name: string;
@@ -367,7 +367,7 @@ export const matchScope = (
 export const canApprove = (actor: Actor, v: Pick<Visit, "plant" | "direction" | "lines">) =>
   actor.isAdmin || (actor.role === "supervisor" && matchScope(actor, v));
 export const canOperate = (actor: Actor, v: Pick<Visit, "plant" | "direction" | "lines">) =>
-  actor.isAdmin || matchScope(actor, v);
+  actor.isAdmin || (actor.role !== "planner" && matchScope(actor, v));
 export function nextWaiting(
   state: Operations,
   plant: string,

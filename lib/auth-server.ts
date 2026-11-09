@@ -191,7 +191,7 @@ export function applyUserCommand(doc: UsersDoc, cmd: UserCommand): UsersDoc {
     if (!cmd.name.trim()) throw new HttpError("Enter a name.");
     if (cmd.password.length < 8)
       throw new HttpError("Password must be at least 8 characters.");
-    if (!["admin", "supervisor", "operator"].includes(cmd.role))
+    if (!["admin", "supervisor", "operator", "planner", "guard"].includes(cmd.role))
       throw new HttpError("Select a valid role.");
     next.users.push({
       email,
@@ -213,7 +213,7 @@ export function applyUserCommand(doc: UsersDoc, cmd: UserCommand): UsersDoc {
     user.active = cmd.active;
   }
   if (cmd.kind === "update_access") {
-    if (!(["admin", "supervisor", "operator"] as string[]).includes(cmd.role))
+    if (!(["admin", "supervisor", "operator", "planner", "guard"] as string[]).includes(cmd.role))
       throw new HttpError("Select a valid role.");
     if (!cmd.plant || !/^(ALL|[A-Za-z0-9]{1,10})$/.test(cmd.plant))
       throw new HttpError("Select a valid site.");

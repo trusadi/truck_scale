@@ -938,9 +938,9 @@ export default function TruckQueue({ today }: { today: string }) {
               ["settings", "Settings", Settings2],
             ]
               .filter(([id]) => id !== "settings" || state?.actor.isAdmin)
-              .filter(
-                ([id]) => id !== "approvals" || state?.actor.role !== "operator",
-              )
+              .filter(([id]) => id !== "approvals" || !["operator", "planner", "guard"].includes(state?.actor.role ?? ""))
+              .filter(([id]) => !["inbound", "outbound"].includes(id as string) || !["planner", "guard"].includes(state?.actor.role ?? ""))
+              .filter(([id]) => id !== "tracking" || state?.actor.role !== "planner")
               .map(([id, label, Icon]) => {
               const I = Icon as typeof TruckIcon;
               return (
@@ -1006,15 +1006,17 @@ export default function TruckQueue({ today }: { today: string }) {
                         }
                       }}
                     />
-                    <button className="btn btn-outline" onClick={() => importInput.current?.click()} disabled={importBusy}>
-                      <Upload size={16} /> Upload {queueType === "return" ? "Return Delivery" : queueType === "outbound" ? "outbound" : "inbound"} Excel
-                    </button>
+                    {state.actor.role !== "guard" && (
+                      <button className="btn btn-outline" onClick={() => importInput.current?.click()} disabled={importBusy}>
+                        <Upload size={16} /> Upload {queueType === "return" ? "Return Delivery" : queueType === "outbound" ? "outbound" : "inbound"} Excel
+                      </button>
+                    )}
                     <button className="btn btn-outline" onClick={() => { setManualForm(blankManualForm()); setShowManualEntry(true); }} disabled={importBusy}>
                       <Plus size={16} /> Manual entry
                     </button>
                   </>
                 )}
-              {view === "queue" && (
+              {view === "queue" && state?.actor.role !== "planner" && (
                 <button
                   className="btn btn-primary"
                   disabled={
@@ -4355,6 +4357,8 @@ function UsersPanel({ isAdmin, sites }: { isAdmin: boolean; sites: { id: string;
                         <SelectItem value="admin">Administrator</SelectItem>
                         <SelectItem value="supervisor">Supervisor</SelectItem>
                         <SelectItem value="operator">Operator</SelectItem>
+                        <SelectItem value="planner">Planner</SelectItem>
+                        <SelectItem value="guard">Guard</SelectItem>
                       </Pick>
                     </label>
                     {editingUser.role !== "admin" && (
@@ -4556,6 +4560,8 @@ function UsersPanel({ isAdmin, sites }: { isAdmin: boolean; sites: { id: string;
                 <SelectItem value="admin">Administrator</SelectItem>
                 <SelectItem value="supervisor">Supervisor</SelectItem>
                 <SelectItem value="operator">Operator</SelectItem>
+                <SelectItem value="planner">Planner</SelectItem>
+                <SelectItem value="guard">Guard</SelectItem>
               </Pick>
             </label>
             {newUser.role !== "admin" && (

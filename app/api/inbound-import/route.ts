@@ -53,9 +53,11 @@ export async function POST(request: Request) {
     const raw = await request.text();
     if (raw.length > 500000) throw new HttpError("The upload is too large.", 413);
     const input = schema.parse(JSON.parse(raw));
-    const canUpload = actor.isAdmin || actor.direction === "both" ||
+    const canUpload = actor.role !== "guard" && (
+      actor.isAdmin || actor.direction === "both" ||
       actor.direction === input.deliveryType ||
-      (input.deliveryType === "return" && actor.direction === "inbound");
+      (input.deliveryType === "return" && actor.direction === "inbound")
+    );
     if (!canUpload || actor.plant === "ALL" && !actor.isAdmin)
       throw new HttpError("Your account is not authorized to upload this delivery type.", 403);
     const visitDirection = input.deliveryType === "outbound" ? "outbound" : "inbound";
