@@ -15,7 +15,7 @@ import {
 type Stage = "scheduled" | "waiting" | "called" | "held" | "first_weigh" | "handling" | "second_weigh" | "approval" | "cleared" | "rejected" | "completed";
 type BoardVisit = {
   id: string; company: string; plant: string; date: string; scheduledTime: string;
-  direction: "inbound" | "outbound"; plate: string; queueTicket: string;
+  direction: "inbound" | "outbound"; isReturn?: boolean; plate: string; queueTicket: string;
   stage: Stage; status: string; productProgress: { completed: number; total: number; current: number };
   updatedAt: string;
 };
@@ -40,7 +40,7 @@ function Row({ visit }: { visit: BoardVisit }) {
       <div className="flight-ticket mono">{visit.queueTicket}</div>
       <div className="flight-truck">
         <strong>{visit.plate}</strong>
-        <span>{visit.direction === "inbound" ? "INBOUND" : "OUTBOUND"}</span>
+        <span>{visit.isReturn ? "RETURN" : visit.direction === "inbound" ? "INBOUND" : "OUTBOUND"}</span>
       </div>
       <div className="flight-progress">{progress || "-"}</div>
       <div className="flight-status"><span className="board-status-dot" />{visit.status}</div>
@@ -94,7 +94,12 @@ export default function StatusBoard() {
   const plants = data?.plants.filter((item) => company === "all" || item.company === company) ?? [];
   const filtered = useMemo(() => (data?.visits ?? []).filter((visit) =>
     visit.date === date && (company === "all" || visit.company === company) &&
-    (plant === "all" || visit.plant === plant) && (direction === "all" || visit.direction === direction) && (!search.trim() || (visit.plate + " " + visit.queueTicket + " " + visit.id).toLowerCase().includes(search.trim().toLowerCase()))),
+    (plant === "all" || visit.plant === plant) &&
+    (direction === "all" ||
+      (direction === "return" ? visit.isReturn :
+       direction === "inbound" ? visit.direction === "inbound" && !visit.isReturn :
+       visit.direction === direction)) &&
+    (!search.trim() || (visit.plate + " " + visit.queueTicket + " " + visit.id).toLowerCase().includes(search.trim().toLowerCase()))),
     [company, data, date, direction, plant, search]);
   const byTime = (a: BoardVisit, b: BoardVisit) => a.scheduledTime.localeCompare(b.scheduledTime) || a.queueTicket.localeCompare(b.queueTicket);
   const processing = filtered.filter((visit) => activeStages.includes(visit.stage)).sort(byTime);
@@ -122,7 +127,7 @@ export default function StatusBoard() {
         <div className="board-filters">
           <label>Company<select value={company} onChange={(event) => { setCompany(event.target.value); setPlant("all"); }}><option value="all">All companies</option>{data?.companies.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
           <label>Plant<select value={plant} onChange={(event) => setPlant(event.target.value)}><option value="all">All plants</option>{plants.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
-          <label>Direction<select value={direction} onChange={(event) => setDirection(event.target.value)}><option value="all">Inbound and outbound</option><option value="inbound">Inbound</option><option value="outbound">Outbound</option></select></label>
+          <label>Direction<select value={direction} onChange={(event) => setDirection(event.target.value)}><option value="all">Inbound and outbound</option><option value="inbound">Inbound</option><option value="outbound">Outbound</option><option value="return">Return</option></select></label>
           <label>Date<input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
           <label>Truck / plate<input type="search" placeholder="Search truck number or plate" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
         </div>

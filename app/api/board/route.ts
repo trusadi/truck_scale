@@ -1,6 +1,5 @@
 import { loadState } from "@/lib/operations-server";
 import { currentProcessStep, processFor, ticket, type Visit } from "@/lib/operations";
-import { COMPANIES, PLANTS } from "@/lib/truck-queue";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,8 +32,8 @@ export async function GET() {
     {
       revision: state.revision,
       sampleDate: state.sampleDate,
-      companies: COMPANIES,
-      plants: PLANTS,
+      companies: state.companyCodes,
+      plants: state.sites.map((s) => ({ id: s.id, company: s.company, name: s.label, label: s.label })),
       updatedAt: new Date().toISOString(),
       visits: state.visits.map((visit) => ({
         id: visit.id,
@@ -43,6 +42,7 @@ export async function GET() {
         date: visit.date,
         scheduledTime: visit.time,
         direction: visit.direction,
+        isReturn: visit.lines.some((l) => l.type === "RD"),
         plate: visit.plate || "To be assigned",
         queueTicket: ticket(visit),
         stage: visit.stage,
