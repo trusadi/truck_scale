@@ -1632,6 +1632,7 @@ export default function TruckQueue({ today }: { today: string }) {
                                         <label
                                           key={r.deviceId}
                                           className={`scale-device-option${selectedDevice === r.deviceId ? " selected" : ""}${r.stale ? " stale" : ""}`}
+                                          style={{ display: "flex", alignItems: "center", gap: "10px" }}
                                         >
                                           <input
                                             type="radio"
@@ -1641,11 +1642,10 @@ export default function TruckQueue({ today }: { today: string }) {
                                             onChange={() => setSelectedDevice(r.deviceId)}
                                           />
                                           <span className="device-id">{r.deviceId}</span>
-                                          <span style={{ flex: 1 }} />
-                                          <span className="device-weight">
+                                          <span className="device-weight" style={{ marginLeft: "auto" }}>
                                             {r.weightKg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg
                                           </span>
-                                          <span className="device-age" style={{ marginLeft: "10px" }}>
+                                          <span className="device-age">
                                             {r.stale ? "⚠ stale" : `${Math.round((Date.now() - Date.parse(r.receivedAt)) / 1000)}s ago`}
                                           </span>
                                         </label>
