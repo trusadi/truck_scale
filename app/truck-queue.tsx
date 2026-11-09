@@ -507,10 +507,10 @@ function generateEntryExitPassHtml(
 <html lang="en"><head><meta charset="UTF-8">
 <title>Entry/Exit Pass - ${esc(visit.plate)}</title>
 <style>
-@page{size:A5 portrait;margin:4mm 2mm}
+@page{size:A5 portrait;margin:0}
 @media print{.noprint{display:none!important}.page{page-break-after:always}.page:last-child{page-break-after:avoid}}
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:Arial,Helvetica,sans-serif;font-size:8pt;color:#000;background:#fff}
+body{font-family:Arial,Helvetica,sans-serif;font-size:8pt;color:#000;background:#fff;padding:4mm 3mm}
 .page{margin-bottom:16px;padding-bottom:4px;border-bottom:2px dashed #ccc}
 .page:last-child{border-bottom:none;margin-bottom:0}
 .hdr{display:flex;align-items:center;justify-content:space-between;padding-bottom:4px;margin-bottom:4px;border-bottom:1.5pt solid #000}
