@@ -2780,7 +2780,7 @@ export default function TruckQueue({ today }: { today: string }) {
             <DialogTitle>Supervisor notification</DialogTitle>
             <DialogDescription>
               {email?.status === "sent"
-                ? "Accepted by the email gateway."
+                ? "Previously accepted by the email gateway. You can resend if needed."
                 : "Preview of the saved notification. This preview does not send an email."}
             </DialogDescription>
           </DialogHeader>
@@ -2808,7 +2808,7 @@ export default function TruckQueue({ today }: { today: string }) {
                   busy ||
                   !state?.capabilities.emailConfigured ||
                   !state.emailEnabled ||
-                  ["sent", "sending", "unknown"].includes(email.status)
+                  ["sending", "unknown"].includes(email.status)
                 }
                 onClick={() =>
                   void run(
@@ -2817,7 +2817,7 @@ export default function TruckQueue({ today }: { today: string }) {
                   )
                 }
               >
-                <Mail size={17} /> Send to assigned supervisors
+                <Mail size={17} /> {email.status === "sent" ? "Resend to assigned supervisors" : "Send to assigned supervisors"}
               </button>
             </>
           )}
