@@ -24,9 +24,11 @@ import {
   Monitor,
   Package,
   Pause,
+  Plus,
   Printer,
   QrCode,
   RefreshCw,
+  Trash2,
   Scale,
   Search,
   Settings2,
@@ -557,6 +559,26 @@ export default function TruckQueue({ today }: { today: string }) {
     [importError, setImportError] = useState(""),
     [importBusy, setImportBusy] = useState(false);
   const importInput = useRef<HTMLInputElement>(null);
+
+  type ManualLine = { item: string; material: string; product: string; quantity: string };
+  type ManualForm = {
+    date: string; time: string; docType: "PO" | "STO";
+    document: string; supplier: string; plate: string;
+    truckType: string; hauler: string; driver: string; driverId: string;
+    helperName: string; helperId: string; contact: string;
+    lines: ManualLine[];
+  };
+  const blankManualForm = (): ManualForm => ({
+    date: today, time: "08:00", docType: "PO",
+    document: "", supplier: "", plate: "", truckType: "", hauler: "",
+    driver: "", driverId: "", helperName: "", helperId: "", contact: "",
+    lines: [{ item: "1", material: "", product: "", quantity: "" }],
+  });
+  const [showManualEntry, setShowManualEntry] = useState(false);
+  const [manualForm, setManualForm] = useState<ManualForm>(blankManualForm);
+  const setMF = (patch: Partial<ManualForm>) => setManualForm((f) => ({ ...f, ...patch }));
+  const setLine = (i: number, patch: Partial<ManualLine>) =>
+    setManualForm((f) => { const lines = f.lines.map((l, j) => j === i ? { ...l, ...patch } : l); return { ...f, lines }; });
   const [editDraft, setEditDraft] = useState<InboundEditDraft | null>(null),
     [editError, setEditError] = useState(""),
     [editBusy, setEditBusy] = useState(false);
@@ -986,6 +1008,9 @@ export default function TruckQueue({ today }: { today: string }) {
                     />
                     <button className="btn btn-outline" onClick={() => importInput.current?.click()} disabled={importBusy}>
                       <Upload size={16} /> Upload {queueType === "return" ? "Return Delivery" : queueType === "outbound" ? "outbound" : "inbound"} Excel
+                    </button>
+                    <button className="btn btn-outline" onClick={() => { setManualForm(blankManualForm()); setShowManualEntry(true); }} disabled={importBusy}>
+                      <Plus size={16} /> Manual entry
                     </button>
                   </>
                 )}
@@ -2496,6 +2521,119 @@ export default function TruckQueue({ today }: { today: string }) {
               </div>
             );
           })()}
+        </DialogContent>
+      </Dialog>
+
+      {/* Manual entry dialog */}
+      <Dialog open={showManualEntry} onOpenChange={(open) => { if (!open) setShowManualEntry(false); }}>
+        <DialogContent className="checkin-dialog wide-dialog" style={{ maxWidth: 760 }}>
+          <DialogHeader>
+            <DialogTitle>Manual {queueType === "return" ? "Return Delivery" : queueType === "outbound" ? "outbound" : "inbound"} entry</DialogTitle>
+            <DialogDescription>Enter delivery details manually. Add a row for each product line on the same truck.</DialogDescription>
+          </DialogHeader>
+          <div className="checkin-form" style={{ overflowY: "auto", maxHeight: "60vh", paddingRight: 4 }}>
+            {/* Date / time / doc type */}
+            <div className="form-grid" style={{ gridTemplateColumns: "1fr 1fr 1fr" }}>
+              <label>Date<input type="date" value={manualForm.date} onChange={(e) => setMF({ date: e.target.value })} /></label>
+              <label>Scheduled time<input type="time" value={manualForm.time} onChange={(e) => setMF({ time: e.target.value })} /></label>
+              <label>Doc type
+                <select style={{ display:"flex", marginTop:7, width:"100%", height:42, border:"1px solid #d6dfe1", borderRadius:5, padding:"0 10px", fontSize:".875rem", background:"white", color:"#304c53" }}
+                  value={manualForm.docType} onChange={(e) => setMF({ docType: e.target.value as "PO" | "STO" })}>
+                  {queueType === "inbound" ? <><option value="PO">PO</option><option value="STO">STO</option></> : queueType === "outbound" ? <option value="PO">DO</option> : <option value="PO">RD</option>}
+                </select>
+              </label>
+            </div>
+            <div className="form-grid" style={{ gridTemplateColumns: queueType === "inbound" ? "1fr 1fr" : "1fr" }}>
+              <label>Document number<input placeholder="e.g. 4500012345" value={manualForm.document} onChange={(e) => setMF({ document: e.target.value })} /></label>
+              {queueType === "inbound" && <label>Supplier<input placeholder="Supplier name" value={manualForm.supplier} onChange={(e) => setMF({ supplier: e.target.value })} /></label>}
+            </div>
+            {/* Truck */}
+            <div className="form-grid" style={{ gridTemplateColumns: "1fr 1fr 1fr" }}>
+              <label>Plate number<input placeholder="e.g. ABC 1234" value={manualForm.plate} onChange={(e) => setMF({ plate: e.target.value })} /></label>
+              <label>Truck type<input placeholder="e.g. 10W" value={manualForm.truckType} onChange={(e) => setMF({ truckType: e.target.value })} /></label>
+              <label>Hauler<input placeholder="Hauler / transporter" value={manualForm.hauler} onChange={(e) => setMF({ hauler: e.target.value })} /></label>
+            </div>
+            {/* People */}
+            <div className="form-grid" style={{ gridTemplateColumns: "1fr 1fr 1fr" }}>
+              <label>Driver name<input value={manualForm.driver} onChange={(e) => setMF({ driver: e.target.value })} /></label>
+              <label>Driver ID<input value={manualForm.driverId} onChange={(e) => setMF({ driverId: e.target.value })} /></label>
+              <label>Contact number<input value={manualForm.contact} onChange={(e) => setMF({ contact: e.target.value })} /></label>
+            </div>
+            <div className="form-grid">
+              <label>Helper name<input value={manualForm.helperName} onChange={(e) => setMF({ helperName: e.target.value })} /></label>
+              <label>Helper ID<input value={manualForm.helperId} onChange={(e) => setMF({ helperId: e.target.value })} /></label>
+            </div>
+            {/* Product lines */}
+            <div>
+              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:10 }}>
+                <strong style={{ fontSize:".875rem", color:"#3d6045" }}>Product lines</strong>
+                <button className="btn btn-outline" style={{ padding:"5px 10px", fontSize:".8125rem" }}
+                  onClick={() => setManualForm((f) => ({ ...f, lines: [...f.lines, { item: String(f.lines.length + 1), material: "", product: "", quantity: "" }] }))}>
+                  <Plus size={13} /> Add line
+                </button>
+              </div>
+              <table style={{ width:"100%", borderCollapse:"collapse", fontSize:".875rem" }}>
+                <thead>
+                  <tr style={{ borderBottom:"1px solid #e0e9e3" }}>
+                    <th style={{ textAlign:"left", padding:"6px 8px", color:"#7a9080", fontWeight:500, width:48 }}>Item</th>
+                    <th style={{ textAlign:"left", padding:"6px 8px", color:"#7a9080", fontWeight:500, width:140 }}>Material code</th>
+                    <th style={{ textAlign:"left", padding:"6px 8px", color:"#7a9080", fontWeight:500 }}>Product / description</th>
+                    <th style={{ textAlign:"right", padding:"6px 8px", color:"#7a9080", fontWeight:500, width:120 }}>Qty (kg)</th>
+                    <th style={{ width:32 }} />
+                  </tr>
+                </thead>
+                <tbody>
+                  {manualForm.lines.map((line, i) => (
+                    <tr key={i} style={{ borderBottom:"1px solid #f0f4f1" }}>
+                      <td style={{ padding:"4px 6px" }}><input style={{ width:"100%", border:"1px solid #d6dfe1", borderRadius:5, padding:"6px 8px", fontSize:".875rem", color:"#304c53", background:"white" }} value={line.item} onChange={(e) => setLine(i, { item: e.target.value })} /></td>
+                      <td style={{ padding:"4px 6px" }}><input style={{ width:"100%", border:"1px solid #d6dfe1", borderRadius:5, padding:"6px 8px", fontSize:".875rem", color:"#304c53", background:"white" }} placeholder="e.g. RM100001" value={line.material} onChange={(e) => setLine(i, { material: e.target.value })} /></td>
+                      <td style={{ padding:"4px 6px" }}><input style={{ width:"100%", border:"1px solid #d6dfe1", borderRadius:5, padding:"6px 8px", fontSize:".875rem", color:"#304c53", background:"white" }} placeholder="Product name" value={line.product} onChange={(e) => setLine(i, { product: e.target.value })} /></td>
+                      <td style={{ padding:"4px 6px" }}><input style={{ width:"100%", border:"1px solid #d6dfe1", borderRadius:5, padding:"6px 8px", fontSize:".875rem", color:"#304c53", background:"white", textAlign:"right" }} type="number" min={0} step="0.01" placeholder="0" value={line.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} /></td>
+                      <td style={{ padding:"4px 4px" }}>
+                        {manualForm.lines.length > 1 && (
+                          <button style={{ background:"none", border:"none", cursor:"pointer", color:"#b96a6a", padding:4 }}
+                            onClick={() => setManualForm((f) => ({ ...f, lines: f.lines.filter((_, j) => j !== i) }))}>
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div className="form-actions">
+            <button className="btn btn-outline" onClick={() => setShowManualEntry(false)}>Cancel</button>
+            <button className="btn btn-primary" onClick={() => {
+              const rows: InboundImportRow[] = manualForm.lines
+                .filter((l) => l.material.trim() || l.product.trim())
+                .map((l) => ({
+                  date: manualForm.date,
+                  time: manualForm.time,
+                  type: queueType === "inbound" ? manualForm.docType : "PO",
+                  document: manualForm.document.trim(),
+                  supplier: manualForm.supplier.trim(),
+                  plate: manualForm.plate.trim(),
+                  truckType: manualForm.truckType.trim(),
+                  hauler: manualForm.hauler.trim(),
+                  driver: manualForm.driver.trim(),
+                  driverId: manualForm.driverId.trim(),
+                  helperName: manualForm.helperName.trim(),
+                  helperId: manualForm.helperId.trim(),
+                  contact: manualForm.contact.trim(),
+                  item: l.item.trim(),
+                  material: l.material.trim(),
+                  product: l.product.trim(),
+                  quantity: parseFloat(l.quantity) || 0,
+                  unit: "KG" as const,
+                }));
+              if (!rows.length) return;
+              setShowManualEntry(false);
+              setImportError("");
+              setImportRows(rows);
+            }}>Review entry</button>
+          </div>
         </DialogContent>
       </Dialog>
 
