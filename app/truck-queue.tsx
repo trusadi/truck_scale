@@ -121,6 +121,7 @@ type View =
 type Input = Record<string, unknown>;
 type InboundEditDraft = {
   id: string;
+  direction: "inbound" | "outbound";
   date: string;
   time: string;
   supplier: string;
@@ -2199,12 +2200,13 @@ export default function TruckQueue({ today }: { today: string }) {
                     Check in truck
                   </button>
                 )}
-                {state?.actor.isAdmin && selected.direction === "inbound" && selected.stage === "scheduled" && (
+                {state?.actor.isAdmin && selected.stage === "scheduled" && (
                   <>
                     <button className="btn btn-outline" onClick={() => {
                       setEditError("");
                       setEditDraft({
                         id: selected.id,
+                        direction: selected.direction,
                         date: selected.date,
                         time: selected.time,
                         supplier: selected.origin,
@@ -2221,7 +2223,7 @@ export default function TruckQueue({ today }: { today: string }) {
                       setDetail("");
                     }}>Edit scheduled delivery</button>
                     <button className="btn btn-outline" disabled={editBusy} onClick={async () => {
-                      if (!window.confirm(`Remove scheduled inbound delivery ${selected.lines[0]?.document}? This cannot be undone.`)) return;
+                      if (!window.confirm(`Remove scheduled ${selected.direction} delivery ${selected.lines[0]?.document}? This cannot be undone.`)) return;
                       setEditBusy(true);
                       try {
                         const response = await fetch("/api/inbound-schedule", {
@@ -2336,7 +2338,7 @@ export default function TruckQueue({ today }: { today: string }) {
       >
         <DialogContent className="checkin-dialog">
           <DialogHeader>
-            <DialogTitle>Edit scheduled inbound delivery</DialogTitle>
+            <DialogTitle>Edit scheduled {editDraft?.direction === "outbound" ? "outbound" : "inbound"} delivery</DialogTitle>
             <DialogDescription>Correct delivery details or product rows. Edits are available only before check-in.</DialogDescription>
           </DialogHeader>
           {editDraft && (
@@ -2345,7 +2347,7 @@ export default function TruckQueue({ today }: { today: string }) {
               <div className="form-grid">
                 <label>Date<input type="date" value={editDraft.date} onChange={(event) => setEditDraft({ ...editDraft, date: event.target.value })} /></label>
                 <label>Time<input type="time" value={editDraft.time} onChange={(event) => setEditDraft({ ...editDraft, time: event.target.value })} /></label>
-                <label>Supplier<input maxLength={150} value={editDraft.supplier} onChange={(event) => setEditDraft({ ...editDraft, supplier: event.target.value })} /></label>
+                <label>{editDraft.direction === "outbound" ? "Customer" : "Supplier"}<input maxLength={150} value={editDraft.supplier} onChange={(event) => setEditDraft({ ...editDraft, supplier: event.target.value })} /></label>
                 <label>Truck plate<input maxLength={20} value={editDraft.plate} onChange={(event) => setEditDraft({ ...editDraft, plate: event.target.value.toUpperCase() })} /></label>
                 <label>Truck type<input maxLength={50} value={editDraft.truckType} onChange={(event) => setEditDraft({ ...editDraft, truckType: event.target.value })} /></label>
                 <label>Hauler<input maxLength={150} value={editDraft.hauler} onChange={(event) => setEditDraft({ ...editDraft, hauler: event.target.value })} /></label>
@@ -2358,7 +2360,7 @@ export default function TruckQueue({ today }: { today: string }) {
               <h3>Products</h3>
               {editDraft.lines.map((line, index) => (
                 <div className="form-grid" key={index}>
-                  <label>Type<Pick value={line.type} onChange={(value) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, type: value as VisitLine["type"] } : item) })} label={`Product ${index + 1} document type`}><SelectItem value="PO">PO</SelectItem><SelectItem value="STO">STO</SelectItem><SelectItem value="RD">Return Delivery</SelectItem></Pick></label>
+                  <label>Type<Pick value={line.type} onChange={(value) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, type: value as VisitLine["type"] } : item) })} label={`Product ${index + 1} document type`}>{editDraft.direction === "outbound" ? <SelectItem value="DO">DO</SelectItem> : <><SelectItem value="PO">PO</SelectItem><SelectItem value="STO">STO</SelectItem><SelectItem value="RD">Return Delivery</SelectItem></>}</Pick></label>
                   <label>Document<input maxLength={60} value={line.document} onChange={(event) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, document: event.target.value } : item) })} /></label>
                   <label>Item<input maxLength={20} value={line.item} onChange={(event) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, item: event.target.value } : item) })} /></label>
                   <label>Product code<input maxLength={80} value={line.material} onChange={(event) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, material: event.target.value } : item) })} /></label>
@@ -2367,7 +2369,7 @@ export default function TruckQueue({ today }: { today: string }) {
                   <button className="text-button" type="button" disabled={editDraft.lines.length <= 1} onClick={() => setEditDraft({ ...editDraft, lines: editDraft.lines.filter((_, i) => i !== index) })}>Remove product row</button>
                 </div>
               ))}
-              <button className="text-button" type="button" onClick={() => setEditDraft({ ...editDraft, lines: [...editDraft.lines, { type: "PO", document: editDraft.lines[0]?.document ?? "", item: String(editDraft.lines.length + 1).padStart(5, "0"), material: "", description: "", quantity: 1, unit: "KG" }] })}>Add product row</button>
+              <button className="text-button" type="button" onClick={() => setEditDraft({ ...editDraft, lines: [...editDraft.lines, { type: editDraft.direction === "outbound" ? "DO" : "PO", document: editDraft.lines[0]?.document ?? "", item: String(editDraft.lines.length + 1).padStart(5, "0"), material: "", description: "", quantity: 1, unit: "KG" }] })}>Add product row</button>
               <div className="form-actions">
                 <button className="btn btn-outline" disabled={editBusy} onClick={() => setEditDraft(null)}>Cancel</button>
                 <button className="btn btn-primary" disabled={editBusy} onClick={async () => {
@@ -2375,10 +2377,11 @@ export default function TruckQueue({ today }: { today: string }) {
                   setEditBusy(true);
                   setEditError("");
                   try {
+                    const { direction: _dir, ...editPayload } = editDraft;
                     const response = await fetch("/api/inbound-schedule", {
                       method: "POST",
                       headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ kind: "edit", revision: state.revision, ...editDraft }),
+                      body: JSON.stringify({ kind: "edit", revision: state.revision, ...editPayload }),
                     });
                     const result = await response.json();
                     if (!response.ok) throw new Error(result.error || "Unable to update the delivery.");

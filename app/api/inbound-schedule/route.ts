@@ -6,7 +6,7 @@ import { createProductTickets } from "@/lib/operations";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const lineSchema = z.object({
-  type: z.enum(["PO", "STO", "RD"]),
+  type: z.enum(["PO", "STO", "RD", "DO"]),
   document: z.string().trim().min(1).max(60),
   item: z.string().trim().min(1).max(20),
   material: z.string().trim().min(1).max(80),
@@ -51,7 +51,7 @@ export async function POST(request: Request) {
     if (state.revision !== cmd.revision)
       throw new HttpError("The schedule changed. Refresh and try again.", 409);
     const visit = state.visits.find((item) => item.id === cmd.id);
-    if (!visit || visit.direction !== "inbound") throw new HttpError("Inbound delivery was not found.", 404);
+    if (!visit) throw new HttpError("Delivery was not found.", 404);
     if (visit.stage !== "scheduled" || visit.readings.length > 0 || visit.ticket !== null)
       throw new HttpError("Only scheduled deliveries with no check-in or weighing activity can be changed.", 409);
     const next = structuredClone(state);
@@ -72,7 +72,8 @@ export async function POST(request: Request) {
       }
       target.date = cmd.date;
       target.time = cmd.time;
-      target.origin = cmd.supplier || "Inbound supplier";
+      const isOutbound = visit.direction === "outbound";
+      target.origin = cmd.supplier || (isOutbound ? "Outbound customer" : "Inbound supplier");
       target.carrier = cmd.hauler || cmd.supplier;
       target.plate = cmd.plate.toUpperCase();
       target.truckType = cmd.truckType || undefined;
@@ -85,7 +86,7 @@ export async function POST(request: Request) {
       target.expectedKg = target.lines.reduce((sum, line) => sum + line.quantity, 0);
       target.productTickets = createProductTickets(target.lines);
       target.activeTicket = 0;
-      target.events.push({ at: new Date().toISOString(), by: actor.email, text: "Scheduled inbound delivery corrected by administrator" });
+      target.events.push({ at: new Date().toISOString(), by: actor.email, text: `Scheduled ${isOutbound ? "outbound" : "inbound"} delivery corrected by administrator` });
     }
     await saveState(next, cmd.revision);
     return Response.json({ revision: next.revision, deleted: cmd.kind === "delete" }, { headers: { "Cache-Control": "no-store" } });
