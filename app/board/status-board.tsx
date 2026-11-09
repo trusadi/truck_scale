@@ -26,6 +26,7 @@ type BoardData = {
   visits: BoardVisit[];
 };
 
+const todayPHT = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 const activeStages: Stage[] = ["called", "first_weigh", "handling", "second_weigh", "approval", "cleared", "held"];
 const clock = (value: Date) => value.toLocaleTimeString("en-PH", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZone: "Asia/Manila" });
 const dateLabel = (value: string) => new Date(`${value}T00:00:00+08:00`).toLocaleDateString("en-PH", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Manila" });
@@ -68,8 +69,8 @@ export default function StatusBoard() {
   const [plant, setPlant] = useState("all");
   const [direction, setDirection] = useState("all");
   const [search, setSearch] = useState("");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
+  const [dateFrom, setDateFrom] = useState(todayPHT);
+  const [dateTo, setDateTo] = useState(todayPHT);
   const [now, setNow] = useState<Date | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
 
@@ -78,7 +79,7 @@ export default function StatusBoard() {
       const response = await fetch("/api/board", { cache: "no-store" });
       if (!response.ok) throw new Error("Status unavailable");
       const next = (await response.json()) as BoardData;
-      setData(next); setDateFrom((current) => current || next.sampleDate); setDateTo((current) => current || next.sampleDate); setError("");
+      setData(next); setError("");
     } catch { setError("Unable to refresh the truck status board."); }
   }, []);
 
