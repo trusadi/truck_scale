@@ -507,7 +507,7 @@ function generateEntryExitPassHtml(
 <html lang="en"><head><meta charset="UTF-8">
 <title>Entry/Exit Pass - ${esc(visit.plate)}</title>
 <style>
-@page{size:A5 portrait;margin:4mm 5mm}
+@page{size:A5 portrait;margin:4mm 2mm}
 @media print{.noprint{display:none!important}.page{page-break-after:always}.page:last-child{page-break-after:avoid}}
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:Arial,Helvetica,sans-serif;font-size:8pt;color:#000;background:#fff}
@@ -534,7 +534,7 @@ table.items th{background:#e8e8e8;font-weight:bold;text-align:center;font-size:7
 .wlbl{font-weight:bold}
 .num{text-align:right}
 .ctr{text-align:center}
-.sig-row{display:flex;justify-content:space-between;gap:10px;margin-top:12px}
+.sig-row{display:flex;justify-content:space-between;gap:10px;margin-top:68px}
 .sig-box{flex:1;border-top:.75pt solid #000;padding-top:2px;text-align:center;font-size:6.5pt;font-weight:bold}
 .noprint{text-align:center;padding:10px;display:flex;justify-content:center;gap:10px}
 .noprint button{padding:6px 20px;font-size:10pt;cursor:pointer;border:1px solid #aaa;border-radius:4px}
