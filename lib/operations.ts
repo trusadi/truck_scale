@@ -126,6 +126,7 @@ export type Visit = {
   token: string;
   tokenExpires: string;
   events: Event[];
+  printDefaults?: { drNo: string; invoice: string; quantities: string[] };
 };
 export type Supervisor = {
   email: string;
@@ -747,6 +748,9 @@ export type Command = {
   siteLabel?: string;
   siteCompany?: string;
   packagingWeight?: number;
+  drNo?: string;
+  invoice?: string;
+  quantities?: string[];
 };
 export function applyCommand(
   state: Operations,
@@ -982,6 +986,17 @@ export function applyCommand(
     if (weight < 0 || weight > 200000) throw new Error("Packaging weight must be between 0 and 200,000 kg.");
     item.packagingWeight = weight > 0 ? weight : undefined;
     s.audit.push({ at: now, by: actor.email, text: `Updated packaging weight for ${code}: ${weight > 0 ? weight + " kg" : "cleared"}` });
+    return s;
+  }
+  if (cmd.kind === "save_print_draft") {
+    const v = s.visits.find((v) => v.id === cmd.id);
+    if (!v) throw new Error("Delivery was not found.");
+    if (!canOperate(actor, v)) throw new Error("You are not authorized for this site and delivery direction.");
+    v.printDefaults = {
+      drNo: (cmd.drNo ?? "").trim(),
+      invoice: (cmd.invoice ?? "").trim(),
+      quantities: cmd.quantities ?? [],
+    };
     return s;
   }
   const v = s.visits.find((v) => v.id === cmd.id);

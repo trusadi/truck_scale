@@ -561,6 +561,7 @@ export default function TruckQueue({ today }: { today: string }) {
     [editError, setEditError] = useState(""),
     [editBusy, setEditBusy] = useState(false);
   const [printDraft, setPrintDraft] = useState<PrintDraft | null>(null);
+  const [printSaving, setPrintSaving] = useState(false);
   const [plant, setPlant] = useState(""),
     [date, setDate] = useState(today),
     [direction, setDirection] = useState<Direction>("inbound"),
@@ -1778,9 +1779,9 @@ export default function TruckQueue({ today }: { today: string }) {
                               className="btn btn-outline"
                               onClick={() => setPrintDraft({
                                 visitId: weighing.id,
-                                drNo: "",
-                                invoice: "",
-                                quantities: weighing.lines.map(() => ""),
+                                drNo: weighing.printDefaults?.drNo ?? "",
+                                invoice: weighing.printDefaults?.invoice ?? "",
+                                quantities: weighing.lines.map((_, i) => weighing.printDefaults?.quantities[i] ?? ""),
                               })}
                             >
                               <Printer size={18} /> Print Entry/Exit Pass
@@ -2082,9 +2083,9 @@ export default function TruckQueue({ today }: { today: string }) {
                                 className="btn btn-outline full-width"
                                 onClick={() => setPrintDraft({
                                   visitId: v.id,
-                                  drNo: "",
-                                  invoice: "",
-                                  quantities: v.lines.map(() => ""),
+                                  drNo: v.printDefaults?.drNo ?? "",
+                                  invoice: v.printDefaults?.invoice ?? "",
+                                  quantities: v.lines.map((_, i) => v.printDefaults?.quantities[i] ?? ""),
                                 })}
                               >
                                 <Printer size={17} /> Print Entry/Exit Pass
@@ -2446,6 +2447,32 @@ export default function TruckQueue({ today }: { today: string }) {
                 </div>
                 <div className="form-actions">
                   <button className="btn btn-outline" onClick={() => setPrintDraft(null)}>Cancel</button>
+                  <button
+                    className="btn btn-outline"
+                    disabled={printSaving}
+                    onClick={async () => {
+                      if (!state) return;
+                      setPrintSaving(true);
+                      try {
+                        await fetch("/api/operations", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            revision: state.revision,
+                            kind: "save_print_draft",
+                            id: printDraft.visitId,
+                            drNo: printDraft.drNo,
+                            invoice: printDraft.invoice,
+                            quantities: printDraft.quantities,
+                          }),
+                        });
+                      } finally {
+                        setPrintSaving(false);
+                      }
+                    }}
+                  >
+                    {printSaving ? "Saving…" : "Save"}
+                  </button>
                   <button
                     className="btn btn-primary"
                     onClick={() => {
