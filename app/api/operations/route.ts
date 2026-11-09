@@ -129,7 +129,10 @@ export async function POST(request: Request) {
     if (raw.length > 30000) throw new HttpError("Request is too large.", 413);
     const body = schema.parse(JSON.parse(raw));
     if (body.kind === "notify") {
-      await sendNotification(body.id ?? "", body.revision, actor, new URL(request.url).origin);
+      const proto = request.headers.get("x-forwarded-proto")?.split(",")[0].trim() ?? new URL(request.url).protocol.replace(":", "");
+      const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? new URL(request.url).host;
+      const publicOrigin = `${proto}://${host}`;
+      await sendNotification(body.id ?? "", body.revision, actor, publicOrigin);
       return Response.json(await operatorView(await loadState(), actor), {
         headers: { "Cache-Control": "no-store" },
       });
