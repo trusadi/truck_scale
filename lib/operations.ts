@@ -1010,7 +1010,7 @@ export function applyCommand(
           (x) =>
             x.id !== v.id &&
             x.plant === v.plant &&
-            !["scheduled", "completed", "rejected"].includes(x.stage) &&
+            !["scheduled", "cleared", "completed", "rejected"].includes(x.stage) &&
             plateKey(x.plate) === plateKey(plate),
         )
       )
