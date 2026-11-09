@@ -68,7 +68,8 @@ export default function StatusBoard() {
   const [plant, setPlant] = useState("all");
   const [direction, setDirection] = useState("all");
   const [search, setSearch] = useState("");
-  const [date, setDate] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [now, setNow] = useState<Date | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
 
@@ -77,7 +78,7 @@ export default function StatusBoard() {
       const response = await fetch("/api/board", { cache: "no-store" });
       if (!response.ok) throw new Error("Status unavailable");
       const next = (await response.json()) as BoardData;
-      setData(next); setDate((current) => current || next.sampleDate); setError("");
+      setData(next); setDateFrom((current) => current || next.sampleDate); setDateTo((current) => current || next.sampleDate); setError("");
     } catch { setError("Unable to refresh the truck status board."); }
   }, []);
 
@@ -93,14 +94,14 @@ export default function StatusBoard() {
 
   const plants = data?.plants.filter((item) => company === "all" || item.company === company) ?? [];
   const filtered = useMemo(() => (data?.visits ?? []).filter((visit) =>
-    visit.date === date && (company === "all" || visit.company === company) &&
+    visit.date >= dateFrom && visit.date <= dateTo && (company === "all" || visit.company === company) &&
     (plant === "all" || visit.plant === plant) &&
     (direction === "all" ||
       (direction === "return" ? visit.isReturn :
        direction === "inbound" ? visit.direction === "inbound" && !visit.isReturn :
        visit.direction === direction)) &&
     (!search.trim() || (visit.plate + " " + visit.queueTicket + " " + visit.id).toLowerCase().includes(search.trim().toLowerCase()))),
-    [company, data, date, direction, plant, search]);
+    [company, data, dateFrom, dateTo, direction, plant, search]);
   const byTime = (a: BoardVisit, b: BoardVisit) => a.scheduledTime.localeCompare(b.scheduledTime) || a.queueTicket.localeCompare(b.queueTicket);
   const processing = filtered.filter((visit) => activeStages.includes(visit.stage)).sort(byTime);
   const next = filtered.filter((visit) => ["waiting", "scheduled"].includes(visit.stage)).sort((a, b) => {
@@ -119,7 +120,7 @@ export default function StatusBoard() {
     <main className="status-board-shell">
       <header className="board-header">
         <div className="board-brand">{/* eslint-disable-next-line @next/next/no-img-element */}<img className="board-logo" src="/sanmiguel-logo.png" alt="San Miguel Foods" /><div><strong>TRUCK STATUS BOARD</strong></div></div>
-        <div className="board-place"><span>LIVE OPERATIONS</span><h1>{plantLabel}</h1><p>{date ? dateLabel(date) : "Loading schedule"}</p></div>
+        <div className="board-place"><span>LIVE OPERATIONS</span><h1>{plantLabel}</h1><p>{dateFrom ? (dateFrom === dateTo ? dateLabel(dateFrom) : `${dateLabel(dateFrom)} – ${dateLabel(dateTo)}`) : "Loading schedule"}</p></div>
         <div className="board-clock"><Clock3 size={20} /><div><strong className="mono">{now ? clock(now) : "--:--:--"}</strong><small>PHILIPPINE TIME</small></div></div>
       </header>
 
@@ -128,7 +129,8 @@ export default function StatusBoard() {
           <label>Company<select value={company} onChange={(event) => { setCompany(event.target.value); setPlant("all"); }}><option value="all">All companies</option>{data?.companies.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
           <label>Plant<select value={plant} onChange={(event) => setPlant(event.target.value)}><option value="all">All plants</option>{plants.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
           <label>Direction<select value={direction} onChange={(event) => setDirection(event.target.value)}><option value="all">Inbound and outbound</option><option value="inbound">Inbound</option><option value="outbound">Outbound</option><option value="return">Return</option></select></label>
-          <label>Date<input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
+          <label>From<input type="date" value={dateFrom} onChange={(event) => { if (event.target.value) setDateFrom(event.target.value); }} /></label>
+          <label>To<input type="date" value={dateTo} onChange={(event) => { if (event.target.value) setDateTo(event.target.value); }} /></label>
           <label>Truck / plate<input type="search" placeholder="Search truck number or plate" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
         </div>
         <div className="board-actions"><Link href="/" className="board-button"><ArrowLeft size={17} /> Operations</Link><button className="board-button" onClick={() => void refresh()}><RefreshCw size={17} /> Refresh</button><button className="board-button board-fullscreen" onClick={() => void toggleFullscreen()}>{fullscreen ? <Minimize2 size={17} /> : <Maximize2 size={17} />}{fullscreen ? "Exit full screen" : "Full screen"}</button></div>
