@@ -460,7 +460,6 @@ function generateEntryExitPassHtml(
     const tare     = r ? fmtKg(r.tare)  : "";
     const net      = r ? fmtKg(r.net)   : "";
     const expected = fmtKg(tkt.line.quantity);
-    const diff     = r ? (r.variance >= 0 ? "+" : "") + r.variance.toFixed(2) : "";
     const grossAt  = grossReading ? fmtDT(grossReading.at) : "";
     const tareAt   = tareReading  ? fmtDT(tareReading.at)  : "";
     const pkgKgPerUnit = materialCatalog.find((m) => m.code.toUpperCase() === tkt.line.material.toUpperCase())?.packagingWeight ?? 0;
@@ -468,6 +467,12 @@ function generateEntryExitPassHtml(
     const totalPkg = netOfPackagingActive && pkgKgPerUnit > 0 && qtyNum > 0 ? Math.round(qtyNum * pkgKgPerUnit) : null;
     const netOfPkg = r && totalPkg !== null ? r.net - totalPkg : null;
     const netOfPkgStr = netOfPkg !== null ? fmtKg(netOfPkg) : "";
+    const diffVal = r
+      ? netOfPkg !== null
+        ? tkt.line.quantity - netOfPkg        // packaging ON: EXPECTED - NET OF PACKAGING
+        : tkt.line.quantity - r.net           // packaging OFF: EXPECTED - NET
+      : null;
+    const diff = diffVal !== null ? (diffVal >= 0 ? "+" : "") + diffVal.toFixed(2) : "";
     const tableHtml = `
 <table class="items">
   <thead>
