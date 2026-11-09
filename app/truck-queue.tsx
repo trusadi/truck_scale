@@ -1640,11 +1640,11 @@ export default function TruckQueue({ today }: { today: string }) {
                                             checked={selectedDevice === r.deviceId}
                                             onChange={() => setSelectedDevice(r.deviceId)}
                                           />
-                                          <span className="device-id">{r.deviceId}</span>
-                                          <span className="device-weight">
+                                          <span className="device-id" style={{ marginRight: "auto" }}>{r.deviceId}</span>
+                                          <span className="device-weight" style={{ marginLeft: "12px" }}>
                                             {r.weightKg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg
                                           </span>
-                                          <span className="device-age">
+                                          <span className="device-age" style={{ marginLeft: "10px" }}>
                                             {r.stale ? "⚠ stale" : `${Math.round((Date.now() - Date.parse(r.receivedAt)) / 1000)}s ago`}
                                           </span>
                                         </label>
