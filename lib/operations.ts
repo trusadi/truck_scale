@@ -160,8 +160,8 @@ export type Operations = {
   rules: Record<string, Rule>;
   processes: Record<string, ProcessTemplate>;
   companyCodes: { id: string; name: string }[];
-  sites: { id: string; company: string; label: string }[];
-  materialCatalog: { code: string; description: string }[];
+  sites: { id: string; company: string; label: string; netOfPackaging?: boolean }[];
+  materialCatalog: { code: string; description: string; packagingWeight?: number }[];
   supervisors: Supervisor[];
   emailEnabled: boolean;
   notifications: Notification[];
@@ -746,6 +746,7 @@ export type Command = {
   siteId?: string;
   siteLabel?: string;
   siteCompany?: string;
+  packagingWeight?: number;
 };
 export function applyCommand(
   state: Operations,
@@ -961,6 +962,26 @@ export function applyCommand(
     if (s.visits.some((v) => v.plant === id)) throw new Error("Cannot remove a site that has active deliveries.");
     s.sites = s.sites.filter((p) => p.id !== id);
     s.audit.push({ at: now, by: actor.email, text: "Removed site " + id });
+    return s;
+  }
+  if (cmd.kind === "toggle_site_packaging") {
+    if (!actor.isAdmin) throw new Error("Only the administrator can manage sites.");
+    const id = (cmd.siteId ?? "").trim();
+    const site = s.sites.find((p) => p.id === id);
+    if (!site) throw new Error("Site was not found.");
+    site.netOfPackaging = !site.netOfPackaging;
+    s.audit.push({ at: now, by: actor.email, text: `Net-of-packaging ${site.netOfPackaging ? "enabled" : "disabled"} for site ${id}` });
+    return s;
+  }
+  if (cmd.kind === "update_material") {
+    if (!actor.isAdmin) throw new Error("Only the administrator can manage the material catalog.");
+    const code = (cmd.materialCode ?? "").trim().toUpperCase();
+    const item = s.materialCatalog.find((m) => m.code.toUpperCase() === code);
+    if (!item) throw new Error("Material was not found in the catalog.");
+    const weight = cmd.packagingWeight ?? 0;
+    if (weight < 0 || weight > 200000) throw new Error("Packaging weight must be between 0 and 200,000 kg.");
+    item.packagingWeight = weight > 0 ? weight : undefined;
+    s.audit.push({ at: now, by: actor.email, text: `Updated packaging weight for ${code}: ${weight > 0 ? weight + " kg" : "cleared"}` });
     return s;
   }
   const v = s.visits.find((v) => v.id === cmd.id);

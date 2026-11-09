@@ -51,6 +51,8 @@ const schema = z
       "remove_company",
       "add_site",
       "remove_site",
+      "toggle_site_packaging",
+      "update_material",
     ]),
     id: z.string().max(100).optional(),
     plate: z.string().max(20).optional(),
@@ -110,6 +112,7 @@ const schema = z
     siteId: z.string().min(1).max(10).regex(/^[A-Za-z0-9]+$/).optional(),
     siteLabel: z.string().min(1).max(100).optional(),
     siteCompany: z.string().min(1).max(10).regex(/^[A-Za-z0-9]+$/).optional(),
+    packagingWeight: z.number().nonnegative().max(200000).optional(),
   })
   .strict();
 export async function POST(request: Request) {

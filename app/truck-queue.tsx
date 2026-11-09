@@ -379,6 +379,8 @@ function generateEntryExitPassHtml(
   draft: PrintDraft,
   siteLabel: string,
   origin: string,
+  netOfPackagingActive = false,
+  materialCatalog: { code: string; packagingWeight?: number }[] = [],
 ): string {
   const esc = (s: string) =>
     (s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -461,6 +463,11 @@ function generateEntryExitPassHtml(
     const diff     = r ? (r.variance >= 0 ? "+" : "") + r.variance.toFixed(2) : "";
     const grossAt  = grossReading ? fmtDT(grossReading.at) : "";
     const tareAt   = tareReading  ? fmtDT(tareReading.at)  : "";
+    const pkgKgPerUnit = materialCatalog.find((m) => m.code.toUpperCase() === tkt.line.material.toUpperCase())?.packagingWeight ?? 0;
+    const qtyNum = Number(qty) || 0;
+    const totalPkg = netOfPackagingActive && pkgKgPerUnit > 0 && qtyNum > 0 ? Math.round(qtyNum * pkgKgPerUnit) : null;
+    const netOfPkg = r && totalPkg !== null ? r.net - totalPkg : null;
+    const netOfPkgStr = netOfPkg !== null ? fmtKg(netOfPkg) : "";
     const tableHtml = `
 <table class="items">
   <thead>
@@ -480,7 +487,7 @@ function generateEntryExitPassHtml(
     </tr>
     <tr><td class="wlbl">TARE</td><td class="num">${tare}</td><td class="ctr">${tareAt}</td></tr>
     <tr><td class="wlbl">NET</td><td class="num">${net}</td><td class="ctr">${tareAt}</td></tr>
-    <tr><td class="wlbl">NET OF PACKAGING</td><td>&nbsp;</td><td>&nbsp;</td></tr>
+    <tr><td class="wlbl">NET OF PACKAGING</td><td class="num">${netOfPkgStr || "&nbsp;"}</td><td>&nbsp;</td></tr>
     <tr>
       <td class="wlbl">EXPECTED WEIGHT</td>
       <td class="num">${expected}</td>
@@ -2441,7 +2448,7 @@ export default function TruckQueue({ today }: { today: string }) {
                     onClick={() => {
                       if (!state) return;
                       const site = state.sites.find(s => s.id === pv.plant);
-                      const html = generateEntryExitPassHtml(pv, printDraft, site?.label ?? pv.plant, window.location.origin);
+                      const html = generateEntryExitPassHtml(pv, printDraft, site?.label ?? pv.plant, window.location.origin, !!site?.netOfPackaging, state.materialCatalog);
                       const pw = Math.round(screen.width * 0.5);
                       const ph = Math.round(screen.height * 0.5);
                       const px = Math.round((screen.width - pw) / 2);
@@ -3562,20 +3569,38 @@ function SitesPanel({
                     {state.companyCodes.find((c) => c.id === p.company)?.name ??
                       p.company}
                   </p>
+                  <p className="small-description" style={{ marginTop: 2 }}>
+                    Net of packaging: <strong>{p.netOfPackaging ? "Active" : "Inactive"}</strong>
+                  </p>
                 </div>
                 {isAdmin && (
-                  <button
-                    className="icon-button"
-                    aria-label={"Remove site " + p.id}
-                    onClick={() =>
-                      void run(
-                        { kind: "remove_site", siteId: p.id },
-                        "Site removed",
-                      )
-                    }
-                  >
-                    <X size={17} />
-                  </button>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                    <button
+                      className={`btn btn-outline${p.netOfPackaging ? " btn-active" : ""}`}
+                      style={{ fontSize: "0.78rem", padding: "2px 8px" }}
+                      title={p.netOfPackaging ? "Disable net-of-packaging for this site" : "Enable net-of-packaging for this site"}
+                      onClick={() =>
+                        void run(
+                          { kind: "toggle_site_packaging", siteId: p.id },
+                          `Net-of-packaging ${p.netOfPackaging ? "disabled" : "enabled"} for ${p.label}`,
+                        )
+                      }
+                    >
+                      {p.netOfPackaging ? "Packaging ON" : "Packaging OFF"}
+                    </button>
+                    <button
+                      className="icon-button"
+                      aria-label={"Remove site " + p.id}
+                      onClick={() =>
+                        void run(
+                          { kind: "remove_site", siteId: p.id },
+                          "Site removed",
+                        )
+                      }
+                    >
+                      <X size={17} />
+                    </button>
+                  </div>
                 )}
               </div>
             ))}
@@ -3659,6 +3684,7 @@ function MaterialCatalogPanel({
 }) {
   const [code, setCode] = useState(""),
     [description, setDescription] = useState("");
+  const [pkgDraft, setPkgDraft] = useState<{ code: string; weight: string } | null>(null);
   const isAdmin = state.actor.isAdmin;
   return (
     <section className="settings-card">
@@ -3686,7 +3712,42 @@ function MaterialCatalogPanel({
                 <div>
                   <strong>{item.description}</strong>
                   <p className="mono">{item.code}</p>
+                  <p className="small-description" style={{ marginTop: 2 }}>
+                    Pkg weight: <strong>{item.packagingWeight != null ? item.packagingWeight + " kg" : "—"}</strong>
+                  </p>
+                  {pkgDraft?.code === item.code && (
+                    <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 4 }}>
+                      <input
+                        type="number"
+                        min="0"
+                        max="200000"
+                        step="0.001"
+                        placeholder="kg per unit"
+                        style={{ width: 110 }}
+                        value={pkgDraft.weight}
+                        onChange={(e) => setPkgDraft({ ...pkgDraft, weight: e.target.value })}
+                      />
+                      <button className="btn btn-primary" style={{ fontSize: "0.78rem", padding: "2px 8px" }} onClick={async () => {
+                        const w = parseFloat(pkgDraft.weight);
+                        if (isNaN(w) || w < 0) return;
+                        if (await run({ kind: "update_material", materialCode: item.code, packagingWeight: w }, "Packaging weight updated")) {
+                          setPkgDraft(null);
+                        }
+                      }}>Save</button>
+                      <button className="btn btn-outline" style={{ fontSize: "0.78rem", padding: "2px 8px" }} onClick={() => setPkgDraft(null)}>Cancel</button>
+                    </div>
+                  )}
                 </div>
+                {isAdmin && pkgDraft?.code !== item.code && (
+                  <button
+                    className="icon-button"
+                    aria-label={"Set packaging weight for " + item.code}
+                    title="Set packaging weight"
+                    onClick={() => setPkgDraft({ code: item.code, weight: item.packagingWeight != null ? String(item.packagingWeight) : "" })}
+                  >
+                    <Package size={16} />
+                  </button>
+                )}
               </div>
             ))}
             {!state.materialCatalog.length && (
