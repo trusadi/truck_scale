@@ -16,7 +16,7 @@ const schema = z.discriminatedUnion("kind", [
       email,
       name: z.string().min(1).max(100),
       password: z.string().min(8).max(200),
-      role: z.enum(["admin", "supervisor", "operator"]),
+      role: z.enum(["admin", "supervisor", "operator", "planner", "guard"]),
       plant: z.string().min(1).max(10).regex(/^[A-Za-z0-9]+$/),
       direction: z.enum(["both", "inbound", "outbound", "return"]),
     })
@@ -34,7 +34,7 @@ const schema = z.discriminatedUnion("kind", [
       revision: z.number().int().nonnegative(),
       kind: z.literal("update_access"),
       email,
-      role: z.enum(["admin", "supervisor", "operator"]),
+      role: z.enum(["admin", "supervisor", "operator", "planner", "guard"]),
       plant: z.string().min(1).max(10).regex(/^[A-Za-z0-9]+$/),
       direction: z.enum(["both", "inbound", "outbound", "return"]),
     })
