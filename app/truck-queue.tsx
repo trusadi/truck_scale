@@ -562,8 +562,7 @@ export default function TruckQueue({ today }: { today: string }) {
     [editBusy, setEditBusy] = useState(false);
   const [printDraft, setPrintDraft] = useState<PrintDraft | null>(null);
   const [plant, setPlant] = useState(""),
-    [dateFrom, setDateFrom] = useState(today),
-    [dateTo, setDateTo] = useState(today),
+    [date, setDate] = useState(today),
     [direction, setDirection] = useState<Direction>("inbound"),
     [queueType, setQueueType] = useState<"inbound" | "outbound" | "return">("inbound");
   const [filter, setFilter] = useState("all"),
@@ -613,8 +612,7 @@ export default function TruckQueue({ today }: { today: string }) {
           "visit",
         );
         const visit = data.visits.find((item: Visit) => item.id === visitId);
-        setDateFrom(visit?.date ?? today);
-        setDateTo(visit?.date ?? today);
+        setDate(visit?.date ?? today);
         if (!data.actor.isAdmin) {
           setPlant(data.actor.plant);
           if (data.actor.direction === "return") {
@@ -722,7 +720,7 @@ export default function TruckQueue({ today }: { today: string }) {
   const passSearch = passPlateSearch.trim().toLowerCase();
   const passVisits = state?.visits.filter((v) =>
     v.plant === plant &&
-    v.date >= dateFrom && v.date <= dateTo &&
+    v.date === date &&
     (!passSearch || v.plate.toLowerCase().includes(passSearch))
   ) ?? [];
   const trackingUrl =
@@ -765,8 +763,7 @@ export default function TruckQueue({ today }: { today: string }) {
     setView(v.direction);
     setWeighId(v.id);
     setPlant(v.plant);
-    setDateFrom(v.date);
-    setDateTo(v.date);
+    setDate(v.date);
     setDetail("");
     setWeight("");
     setManualReason("");
@@ -775,7 +772,7 @@ export default function TruckQueue({ today }: { today: string }) {
     state?.visits.filter(
       (v) =>
         v.plant === plant &&
-        v.date >= dateFrom && v.date <= dateTo &&
+        v.date === date &&
         v.direction === direction &&
         (queueType === "return"
           ? v.lines.some((line) => line.type === "RD")
@@ -824,7 +821,7 @@ export default function TruckQueue({ today }: { today: string }) {
   const selected = state?.visits.find((v) => v.id === detail);
   const weighCandidates =
     state?.visits.filter(
-      (v) => v.direction === view && v.plant === plant && v.date >= dateFrom && v.date <= dateTo,
+      (v) => v.direction === view && v.plant === plant && v.date === date,
     ) ?? [];
   const weighing =
     weighCandidates.find((v) => v.id === weighId) ??
@@ -835,7 +832,7 @@ export default function TruckQueue({ today }: { today: string }) {
   const reviews =
     state?.visits.filter(
       (v) =>
-        v.result && !v.result.within && v.plant === plant && v.date >= dateFrom && v.date <= dateTo,
+        v.result && !v.result.within && v.plant === plant && v.date === date,
     ) ?? [];
   const review =
     reviews.find((v) => v.id === reviewId) ??
@@ -1041,29 +1038,19 @@ export default function TruckQueue({ today }: { today: string }) {
                     ))}
                   </Pick>
                   <span className="control-divider" />
-                  <label className="sr-only" htmlFor="date-from">Date from</label>
+                  <label className="sr-only" htmlFor="delivery-date">Delivery date</label>
                   <input
-                    id="date-from"
+                    id="delivery-date"
                     type="date"
-                    value={dateFrom}
+                    value={date}
                     onChange={(e) => {
-                      if (e.target.value) setDateFrom(e.target.value);
+                      if (e.target.value) setDate(e.target.value);
                     }}
                   />
-                  <span style={{ fontSize: "0.78rem", color: "var(--muted)" }}>–</span>
-                  <label className="sr-only" htmlFor="date-to">Date to</label>
-                  <input
-                    id="date-to"
-                    type="date"
-                    value={dateTo}
-                    onChange={(e) => {
-                      if (e.target.value) setDateTo(e.target.value);
-                    }}
-                  />
-                  {(dateFrom !== today || dateTo !== today) && (
+                  {date !== today && (
                     <button
                       className="text-button"
-                      onClick={() => { setDateFrom(today); setDateTo(today); }}
+                      onClick={() => setDate(today)}
                     >
                       Today
                     </button>
@@ -2408,8 +2395,7 @@ export default function TruckQueue({ today }: { today: string }) {
                     });
                     const result = await response.json();
                     if (!response.ok) throw new Error(result.error || "Unable to update the delivery.");
-                    setDateFrom(editDraft.date);
-                    setDateTo(editDraft.date);
+                    setDate(editDraft.date);
                     setEditDraft(null);
                     toast.success("Scheduled delivery updated.");
                     await refresh();
@@ -2523,8 +2509,7 @@ export default function TruckQueue({ today }: { today: string }) {
                 });
                 const result = await response.json();
                 if (!response.ok) throw new Error(result.error || "Unable to import the schedule.");
-                setDateFrom(importRows[0].date);
-                setDateTo(importRows[0].date);
+                setDate(importRows[0].date);
                 setImportRows(null);
                 toast.success(`${result.imported} ${queueType === "return" ? "return" : queueType} appointments processed (${result.products} product rows).`);
                 await refresh();
