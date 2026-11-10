@@ -56,7 +56,7 @@ export type Result = {
 export type Event = { at: string; text: string; by: string };
 export type VisitLine = {
   document: string;
-  type: "PO" | "STO" | "DO" | "RD";
+  type: "PO" | "STO" | "DO" | "RD" | "SH";
   item: string;
   material: string;
   description: string;

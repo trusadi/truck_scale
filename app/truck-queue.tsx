@@ -562,7 +562,7 @@ export default function TruckQueue({ today }: { today: string }) {
 
   type ManualLine = { item: string; material: string; product: string; quantity: string };
   type ManualForm = {
-    date: string; time: string; docType: "PO" | "STO" | "DO";
+    date: string; time: string; docType: "PO" | "STO" | "DO" | "SH";
     document: string; supplier: string; plate: string;
     truckType: string; hauler: string; driver: string; driverId: string;
     helperName: string; helperId: string; contact: string;
@@ -2401,7 +2401,7 @@ export default function TruckQueue({ today }: { today: string }) {
               <h3>Products</h3>
               {editDraft.lines.map((line, index) => (
                 <div className="form-grid" key={index}>
-                  <label>Type<Pick value={line.type} onChange={(value) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, type: value as VisitLine["type"] } : item) })} label={`Product ${index + 1} document type`}>{editDraft.direction === "outbound" ? <SelectItem value="DO">DO</SelectItem> : <><SelectItem value="PO">PO</SelectItem><SelectItem value="STO">STO</SelectItem><SelectItem value="RD">Return Delivery</SelectItem></>}</Pick></label>
+                  <label>Type<Pick value={line.type} onChange={(value) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, type: value as VisitLine["type"] } : item) })} label={`Product ${index + 1} document type`}>{editDraft.direction === "outbound" ? <><SelectItem value="DO">DO</SelectItem><SelectItem value="SH">SH</SelectItem></> : editDraft.direction === "inbound" && editDraft.lines.some(l => l.type === "RD") ? <><SelectItem value="RD">RD</SelectItem><SelectItem value="SH">SH</SelectItem></> : <><SelectItem value="PO">PO</SelectItem><SelectItem value="STO">STO</SelectItem><SelectItem value="DO">DO</SelectItem><SelectItem value="SH">SH</SelectItem></>}</Pick></label>
                   <label>Document<input maxLength={60} value={line.document} onChange={(event) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, document: event.target.value } : item) })} /></label>
                   <label>Item<input maxLength={20} value={line.item} onChange={(event) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, item: event.target.value } : item) })} /></label>
                   <label>Product code<input maxLength={80} value={line.material} onChange={(event) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, material: event.target.value } : item) })} /></label>
@@ -2542,8 +2542,12 @@ export default function TruckQueue({ today }: { today: string }) {
               <label>Scheduled time<input type="time" value={manualForm.time} onChange={(e) => setMF({ time: e.target.value })} /></label>
               <label>Doc type
                 <select style={{ display:"flex", marginTop:7, width:"100%", height:42, border:"1px solid #d6dfe1", borderRadius:5, padding:"0 10px", fontSize:".875rem", background:"white", color:"#304c53" }}
-                  value={manualForm.docType} onChange={(e) => setMF({ docType: e.target.value as "PO" | "STO" | "DO" })}>
-                  {queueType === "inbound" ? <><option value="PO">PO</option><option value="STO">STO</option><option value="DO">DO</option></> : queueType === "outbound" ? <option value="DO">DO</option> : <option value="PO">RD</option>}
+                  value={manualForm.docType} onChange={(e) => setMF({ docType: e.target.value as "PO" | "STO" | "DO" | "SH" })}>
+                  {queueType === "inbound"
+                    ? <><option value="PO">PO</option><option value="STO">STO</option><option value="DO">DO</option></>
+                    : queueType === "outbound"
+                      ? <><option value="DO">DO</option><option value="SH">SH</option></>
+                      : <><option value="RD">RD</option><option value="SH">SH</option></>}
                 </select>
               </label>
             </div>
