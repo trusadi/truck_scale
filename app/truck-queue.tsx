@@ -608,7 +608,7 @@ export default function TruckQueue({ today }: { today: string }) {
       carrier: "",
       reason: "",
     });
-  const [source, setSource] = useState("manual"),
+  const [source, setSource] = useState("scale"),
     [weight, setWeight] = useState(""),
     [manualReason, setManualReason] = useState("");
   const [decisionReason, setDecisionReason] = useState("");
@@ -1604,9 +1604,11 @@ export default function TruckQueue({ today }: { today: string }) {
                                     label="Weight capture method"
                                     className="full-width"
                                   >
-                                    <SelectItem value="manual">
-                                      Manual weight entry
-                                    </SelectItem>
+                                    {state.actor.isAdmin && (
+                                      <SelectItem value="manual">
+                                        Manual weight entry
+                                      </SelectItem>
+                                    )}
                                     <SelectItem
                                       value="scale"
                                       disabled={
