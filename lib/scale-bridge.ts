@@ -5,6 +5,7 @@ export type ScaleReading = {
   unit: "kg" | "t";
   deviceId: string;
   receivedAt: string;
+  plant?: string;
 };
 
 const PREFIX = "scale-device-";

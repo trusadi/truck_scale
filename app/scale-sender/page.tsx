@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 export default function ScaleSender() {
+  const [plant, setPlant] = useState("PAG");
   const [deviceId, setDeviceId] = useState("SCALE-01");
   const [weightKg, setWeightKg] = useState("");
   const [unit, setUnit] = useState("kg");
@@ -10,8 +11,9 @@ export default function ScaleSender() {
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   const send = async () => {
-    const kg = parseFloat(weightKg);
+    if (!plant.trim()) { setResult({ ok: false, message: "Plant code is required." }); return; }
     if (!deviceId.trim()) { setResult({ ok: false, message: "Device ID is required." }); return; }
+    const kg = parseFloat(weightKg);
     if (!weightKg || isNaN(kg) || kg <= 0) { setResult({ ok: false, message: "Enter a valid weight." }); return; }
 
     setBusy(true);
@@ -20,10 +22,10 @@ export default function ScaleSender() {
       const res = await fetch("/api/scale-reading", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ deviceId: deviceId.trim(), weightKg: kg, unit }),
+        body: JSON.stringify({ deviceId: deviceId.trim(), weightKg: kg, unit, plant: plant.trim().toUpperCase() }),
       });
       if (res.ok) {
-        setResult({ ok: true, message: `Sent: ${deviceId.trim()} — ${kg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${unit}` });
+        setResult({ ok: true, message: `Sent: [${plant.trim().toUpperCase()}] ${deviceId.trim()} — ${kg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${unit}` });
       } else {
         const body = await res.json().catch(() => ({}));
         setResult({ ok: false, message: (body as { error?: string }).error ?? `Error ${res.status}` });
@@ -43,6 +45,17 @@ export default function ScaleSender() {
       </p>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        <label style={labelStyle}>
+          Plant Code
+          <input
+            style={inputStyle}
+            value={plant}
+            onChange={(e) => setPlant(e.target.value.toUpperCase())}
+            placeholder="e.g. PAG"
+            maxLength={10}
+          />
+        </label>
+
         <label style={labelStyle}>
           Device ID
           <input
@@ -71,10 +84,14 @@ export default function ScaleSender() {
               onChange={(e) => setUnit(e.target.value)}
             >
               <option value="kg">kg</option>
-              <option value="lbs">lbs</option>
+              <option value="t">t</option>
             </select>
           </div>
         </label>
+
+        <div style={{ background: "#f4f8f5", border: "1px solid #d4dfd7", borderRadius: 5, padding: "10px 12px", fontSize: ".8rem", color: "#7a9080", fontFamily: "monospace" }}>
+          {JSON.stringify({ deviceId: deviceId.trim() || "SCALE-01", weightKg: parseFloat(weightKg) || 0, unit, plant: plant.trim().toUpperCase() || "PAG" })}
+        </div>
 
         <button
           style={busy ? { ...btnStyle, opacity: 0.6, cursor: "not-allowed" } : btnStyle}

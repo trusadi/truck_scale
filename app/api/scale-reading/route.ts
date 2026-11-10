@@ -12,8 +12,11 @@ export async function GET(request: Request) {
     const state = await loadState();
     requireViewer(state, actor);
     const readings = await getAllScaleReadings();
+    const filtered = actor.isAdmin
+      ? readings
+      : readings.filter((r) => !r.plant || r.plant.toUpperCase() === actor.plant.toUpperCase());
     return Response.json({
-      readings: readings.map((r) => ({ ...r, stale: isStale(r) })),
+      readings: filtered.map((r) => ({ ...r, stale: isStale(r) })),
     });
   } catch (e) {
     return apiError(e);
@@ -24,6 +27,7 @@ const schema = z.object({
   weightKg: z.number().positive().max(200000),
   unit: z.enum(["kg", "t"]).default("kg"),
   deviceId: z.string().min(1).max(100),
+  plant: z.string().min(1).max(10).regex(/^[A-Za-z0-9]+$/).optional(),
 });
 
 // POST — called by the scale bridge agent to push a new reading
