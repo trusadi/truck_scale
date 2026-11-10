@@ -430,14 +430,14 @@ function generateEntryExitPassHtml(
   <table class="it">
     <tr><td class="lb">PLATE NUMBER:</td><td class="vl">${esc(visit.plate)}</td><td class="lb">TRANSACTION NO.:</td><td>${esc(transNo)}</td></tr>
     <tr><td class="lb">DRIVER'S NAME:</td><td class="vl">${esc(visit.driver)}</td><td class="lb">PROCESS TYPE:</td><td>${esc(processType)}</td></tr>
-    <tr><td class="lb">CONTACT:</td><td class="vl">${esc(visit.contact ?? "")}</td><td class="lb">DOCUMENT TYPE:</td><td>${esc(docTypes)}</td></tr>
-    <tr><td class="lb">HAULER:</td><td class="vl">${esc(visit.carrier ?? "")}</td><td class="lb">FROM:</td><td>${esc(fromLabel)}</td></tr>
-    <tr><td class="lb">TRUCK TYPE:</td><td class="vl">${esc(visit.truckType ?? "")}</td><td class="lb">TO:</td><td>${esc(toLabel)}</td></tr>
+    <tr><td class="lb">CONTACT:</td><td class="vl">${esc(visit.contact ?? "")}</td><td class="lb">FROM:</td><td>${esc(fromLabel)}</td></tr>
+    <tr><td class="lb">HAULER:</td><td class="vl">${esc(visit.carrier ?? "")}</td><td class="lb">TO:</td><td>${esc(toLabel)}</td></tr>
+    <tr><td class="lb">TRUCK TYPE:</td><td class="vl">${esc(visit.truckType ?? "")}</td><td></td><td></td></tr>
   </table>
 </div>
 <div class="box">
   <table class="dt">
-    <tr><td class="lb">PO/STO NO.:</td><td style="width:35%">${esc(poStoNo)}</td><td class="lb" style="width:12%">DR NO.:</td><td>${esc(draft.drNo)}</td></tr>
+    <tr><td class="lb">${esc(docTypes)} NO.:</td><td style="width:35%">${esc(poStoNo)}</td><td class="lb" style="width:12%">DR NO.:</td><td>${esc(draft.drNo)}</td></tr>
     <tr><td class="lb">INVOICE:</td><td colspan="3">${esc(draft.invoice)}</td></tr>
   </table>
 </div>`;
