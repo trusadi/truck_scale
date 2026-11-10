@@ -562,14 +562,14 @@ export default function TruckQueue({ today }: { today: string }) {
 
   type ManualLine = { item: string; material: string; product: string; quantity: string };
   type ManualForm = {
-    date: string; time: string; docType: "PO" | "STO";
+    date: string; time: string; docType: "PO" | "STO" | "DO";
     document: string; supplier: string; plate: string;
     truckType: string; hauler: string; driver: string; driverId: string;
     helperName: string; helperId: string; contact: string;
     lines: ManualLine[];
   };
   const blankManualForm = (): ManualForm => ({
-    date: today, time: "08:00", docType: "PO",
+    date: today, time: "08:00", docType: queueType === "outbound" ? "DO" : "PO",
     document: "", supplier: "", plate: "", truckType: "", hauler: "",
     driver: "", driverId: "", helperName: "", helperId: "", contact: "",
     lines: [{ item: "1", material: "", product: "", quantity: "" }],
@@ -2542,8 +2542,8 @@ export default function TruckQueue({ today }: { today: string }) {
               <label>Scheduled time<input type="time" value={manualForm.time} onChange={(e) => setMF({ time: e.target.value })} /></label>
               <label>Doc type
                 <select style={{ display:"flex", marginTop:7, width:"100%", height:42, border:"1px solid #d6dfe1", borderRadius:5, padding:"0 10px", fontSize:".875rem", background:"white", color:"#304c53" }}
-                  value={manualForm.docType} onChange={(e) => setMF({ docType: e.target.value as "PO" | "STO" })}>
-                  {queueType === "inbound" ? <><option value="PO">PO</option><option value="STO">STO</option></> : queueType === "outbound" ? <option value="PO">DO</option> : <option value="PO">RD</option>}
+                  value={manualForm.docType} onChange={(e) => setMF({ docType: e.target.value as "PO" | "STO" | "DO" })}>
+                  {queueType === "inbound" ? <><option value="PO">PO</option><option value="STO">STO</option><option value="DO">DO</option></> : queueType === "outbound" ? <option value="DO">DO</option> : <option value="PO">RD</option>}
                 </select>
               </label>
             </div>
@@ -2615,7 +2615,7 @@ export default function TruckQueue({ today }: { today: string }) {
                 .map((l) => ({
                   date: manualForm.date,
                   time: manualForm.time,
-                  type: queueType === "inbound" ? manualForm.docType : "PO",
+                  type: manualForm.docType,
                   document: manualForm.document.trim(),
                   supplier: manualForm.supplier.trim(),
                   plate: manualForm.plate.trim(),
