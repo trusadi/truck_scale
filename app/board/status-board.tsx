@@ -86,7 +86,7 @@ export default function StatusBoard() {
   useEffect(() => {
     void refresh();
     setNow(new Date());
-    const refreshTimer = window.setInterval(() => void refresh(), 10000);
+    const refreshTimer = window.setInterval(() => void refresh(), 15000);
     const clockTimer = window.setInterval(() => setNow(new Date()), 1000);
     const onFullscreen = () => setFullscreen(Boolean(document.fullscreenElement));
     document.addEventListener("fullscreenchange", onFullscreen);
@@ -143,7 +143,7 @@ export default function StatusBoard() {
         <Section title="Next Trucks" visits={next} empty="No trucks are waiting or scheduled." />
         {recent.length > 0 && <Section title="Recently Completed" visits={recent} empty="No completed trucks." />}
       </div>}
-      <footer className="board-footer"><span><span className="live-dot" /> Updates automatically every 10 seconds</span><span>Revision {data?.revision ?? "-"} · Last synchronized {data ? updatedTime(data.updatedAt) : "-"}</span><span><Truck size={17} /> Follow the displayed instruction or contact the gate team</span><span>Powered by DeloitteAutomate</span></footer>
+      <footer className="board-footer"><span><span className="live-dot" /> Updates automatically every 15 seconds</span><span>Revision {data?.revision ?? "-"} · Last synchronized {data ? updatedTime(data.updatedAt) : "-"}</span><span><Truck size={17} /> Follow the displayed instruction or contact the gate team</span><span>Powered by DeloitteAutomate</span></footer>
     </main>
   );
 }
