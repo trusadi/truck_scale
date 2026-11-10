@@ -3858,7 +3858,14 @@ function MaterialCatalogPanel({
   const [code, setCode] = useState(""),
     [description, setDescription] = useState("");
   const [pkgDraft, setPkgDraft] = useState<{ code: string; weight: string } | null>(null);
+  const [catalogSearch, setCatalogSearch] = useState("");
   const isAdmin = state.actor.isAdmin;
+  const filteredCatalog = catalogSearch.trim()
+    ? state.materialCatalog.filter((item) => {
+        const q = catalogSearch.toLowerCase();
+        return item.code.toLowerCase().includes(q) || item.description.toLowerCase().includes(q);
+      })
+    : state.materialCatalog;
   return (
     <section className="settings-card">
       <Collapsible>
@@ -3879,8 +3886,17 @@ function MaterialCatalogPanel({
             are not on a current delivery schedule. Existing schedule materials
             are added automatically.
           </p>
+          {state.materialCatalog.length > 0 && (
+            <input
+              type="search"
+              placeholder="Search by code or description…"
+              value={catalogSearch}
+              onChange={(e) => setCatalogSearch(e.target.value)}
+              style={{ marginBottom: 8, width: "100%" }}
+            />
+          )}
           <div className="supervisor-list">
-            {state.materialCatalog.map((item) => (
+            {filteredCatalog.map((item) => (
               <div key={item.code}>
                 <div>
                   <strong>{item.description}</strong>
@@ -3925,6 +3941,9 @@ function MaterialCatalogPanel({
             ))}
             {!state.materialCatalog.length && (
               <p className="small-description">No materials have been added.</p>
+            )}
+            {state.materialCatalog.length > 0 && filteredCatalog.length === 0 && (
+              <p className="small-description">No materials match your search.</p>
             )}
           </div>
           {isAdmin && (
