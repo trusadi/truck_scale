@@ -569,7 +569,7 @@ export default function TruckQueue({ today }: { today: string }) {
     lines: ManualLine[];
   };
   const blankManualForm = (): ManualForm => ({
-    date: today, time: "08:00", docType: queueType === "outbound" ? "DO" : "PO",
+    date: today, time: "08:00", docType: "PO",
     document: "", supplier: "", plate: "", truckType: "", hauler: "",
     driver: "", driverId: "", helperName: "", helperId: "", contact: "",
     lines: [{ item: "1", material: "", product: "", quantity: "" }],
@@ -1011,7 +1011,7 @@ export default function TruckQueue({ today }: { today: string }) {
                         <Upload size={16} /> Upload {queueType === "return" ? "Return Delivery" : queueType === "outbound" ? "outbound" : "inbound"} Excel
                       </button>
                     )}
-                    <button className="btn btn-outline" onClick={() => { setManualForm(blankManualForm()); setShowManualEntry(true); }} disabled={importBusy}>
+                    <button className="btn btn-outline" onClick={() => { const f = blankManualForm(); setManualForm({ ...f, docType: queueType === "outbound" ? "DO" : "PO" }); setShowManualEntry(true); }} disabled={importBusy}>
                       <Plus size={16} /> Manual entry
                     </button>
                   </>
