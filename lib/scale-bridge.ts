@@ -25,6 +25,11 @@ export async function saveScaleReading(reading: ScaleReading) {
   } else {
     await store.setJSON(key, reading, { onlyIfNew: true });
   }
+  // Remove old plant-less key for this device so duplicates don't accumulate
+  if (reading.plant) {
+    const oldKey = deviceKey(reading.deviceId);
+    await store.delete(oldKey).catch(() => {});
+  }
 }
 
 export async function getScaleReading(deviceId: string, plant?: string): Promise<ScaleReading | null> {
@@ -42,7 +47,18 @@ export async function getAllScaleReadings(): Promise<ScaleReading[]> {
       return entry ? (entry.data as ScaleReading) : null;
     }),
   );
-  return readings.filter(Boolean) as ScaleReading[];
+  const all = readings.filter(Boolean) as ScaleReading[];
+  // Deduplicate: old keys (no plant) and new keys (with plant) can coexist for the
+  // same device during transition. Keep only the most recent per plant+deviceId pair.
+  const seen = new Map<string, ScaleReading>();
+  for (const r of all) {
+    const key = (r.plant ?? "") + "|" + r.deviceId;
+    const existing = seen.get(key);
+    if (!existing || Date.parse(r.receivedAt) > Date.parse(existing.receivedAt)) {
+      seen.set(key, r);
+    }
+  }
+  return [...seen.values()];
 }
 
 export async function clearScaleReading(deviceId: string, plant?: string): Promise<void> {
