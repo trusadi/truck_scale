@@ -11,13 +11,14 @@ export type ScaleReading = {
 const PREFIX = "scale-device-";
 const STALE_MS = 5 * 60 * 1000; // reading older than 5 minutes is considered stale
 
-function deviceKey(deviceId: string) {
-  return PREFIX + deviceId.replace(/[^A-Za-z0-9_-]/g, "_");
+function deviceKey(deviceId: string, plant?: string) {
+  const id = deviceId.replace(/[^A-Za-z0-9_-]/g, "_");
+  return plant ? PREFIX + plant.toUpperCase() + "-" + id : PREFIX + id;
 }
 
 export async function saveScaleReading(reading: ScaleReading) {
   const store = appStore();
-  const key = deviceKey(reading.deviceId);
+  const key = deviceKey(reading.deviceId, reading.plant);
   const existing = await store.getWithMetadata(key, { type: "json" });
   if (existing) {
     await store.setJSON(key, reading, { onlyIfMatch: existing.etag });
@@ -26,8 +27,8 @@ export async function saveScaleReading(reading: ScaleReading) {
   }
 }
 
-export async function getScaleReading(deviceId: string): Promise<ScaleReading | null> {
-  const entry = await appStore().getWithMetadata(deviceKey(deviceId), { type: "json" });
+export async function getScaleReading(deviceId: string, plant?: string): Promise<ScaleReading | null> {
+  const entry = await appStore().getWithMetadata(deviceKey(deviceId, plant), { type: "json" });
   if (!entry) return null;
   return entry.data as ScaleReading;
 }
@@ -44,8 +45,8 @@ export async function getAllScaleReadings(): Promise<ScaleReading[]> {
   return readings.filter(Boolean) as ScaleReading[];
 }
 
-export async function clearScaleReading(deviceId: string): Promise<void> {
-  await appStore().delete(deviceKey(deviceId));
+export async function clearScaleReading(deviceId: string, plant?: string): Promise<void> {
+  await appStore().delete(deviceKey(deviceId, plant));
 }
 
 // kept for backward compat — returns the single most-recent reading across all devices
