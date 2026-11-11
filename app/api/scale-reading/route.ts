@@ -14,7 +14,7 @@ export async function GET(request: Request) {
     const readings = await getAllScaleReadings();
     const filtered = actor.isAdmin
       ? readings
-      : readings.filter((r) => !r.plant || r.plant.toUpperCase() === actor.plant.toUpperCase());
+      : readings.filter((r) => r.plant && r.plant.toUpperCase() === actor.plant.toUpperCase());
     return Response.json({
       readings: filtered.map((r) => ({ ...r, stale: isStale(r) })),
     });
