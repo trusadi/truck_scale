@@ -2408,8 +2408,8 @@ export default function TruckQueue({ today }: { today: string }) {
                   <label>Type<Pick value={line.type} onChange={(value) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, type: value as VisitLine["type"] } : item) })} label={`Product ${index + 1} document type`}>{editDraft.direction === "outbound" ? <><SelectItem value="DO">DO</SelectItem><SelectItem value="SH">SH</SelectItem></> : editDraft.direction === "inbound" && editDraft.lines.some(l => l.type === "RD") ? <><SelectItem value="RD">RD</SelectItem><SelectItem value="SH">SH</SelectItem></> : <><SelectItem value="PO">PO</SelectItem><SelectItem value="STO">STO</SelectItem><SelectItem value="DO">DO</SelectItem><SelectItem value="SH">SH</SelectItem></>}</Pick></label>
                   <label>Document<input maxLength={60} value={line.document} onChange={(event) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, document: event.target.value } : item) })} /></label>
                   <label>Item<input maxLength={20} value={line.item} onChange={(event) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, item: event.target.value } : item) })} /></label>
-                  <label>Product code<input maxLength={80} value={line.material} onChange={(event) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, material: event.target.value } : item) })} /></label>
-                  <label>Product<input maxLength={150} value={line.description} onChange={(event) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, description: event.target.value } : item) })} /></label>
+                  <label>Product code{editDraft.direction === "outbound" ? " (optional)" : ""}<input maxLength={80} value={line.material} onChange={(event) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, material: event.target.value } : item) })} /></label>
+                  <label>Product{editDraft.direction === "outbound" ? " (optional)" : ""}<input maxLength={150} value={line.description} onChange={(event) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, description: event.target.value } : item) })} /></label>
                   <label>Expected net cargo (kg)<input type="number" min="0.01" max="200000" step="0.01" value={line.quantity} onChange={(event) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, quantity: Number(event.target.value) } : item) })} /></label>
                   <button className="text-button" type="button" disabled={editDraft.lines.length <= 1} onClick={() => setEditDraft({ ...editDraft, lines: editDraft.lines.filter((_, i) => i !== index) })}>Remove product row</button>
                 </div>
@@ -2619,7 +2619,7 @@ export default function TruckQueue({ today }: { today: string }) {
             <button className="btn btn-outline" onClick={() => setShowManualEntry(false)}>Cancel</button>
             <button className="btn btn-primary" onClick={() => {
               const rows: InboundImportRow[] = manualForm.lines
-                .filter((l) => l.material.trim() || l.product.trim())
+                .filter((l) => queueType === "outbound" || l.material.trim() || l.product.trim())
                 .map((l) => ({
                   date: manualForm.date,
                   time: manualForm.time,

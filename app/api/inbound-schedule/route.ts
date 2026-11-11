@@ -9,8 +9,8 @@ const lineSchema = z.object({
   type: z.enum(["PO", "STO", "RD", "DO"]),
   document: z.string().trim().min(1).max(60),
   item: z.string().trim().min(1).max(20),
-  material: z.string().trim().min(1).max(80),
-  description: z.string().trim().min(1).max(150),
+  material: z.string().trim().max(80).default(""),
+  description: z.string().trim().max(150).default(""),
   quantity: z.number().positive().max(200000),
   unit: z.literal("KG"),
 }).strict();
@@ -54,6 +54,8 @@ export async function POST(request: Request) {
     if (!visit) throw new HttpError("Delivery was not found.", 404);
     if (["completed", "rejected", "cleared"].includes(visit.stage) && cmd.kind !== "delete")
       throw new HttpError("This delivery has already been completed or closed.", 409);
+    if (cmd.kind === "edit" && visit.direction !== "outbound" && cmd.lines.some((l) => !l.material || !l.description))
+      throw new HttpError("Material code and product description are required for inbound deliveries.", 400);
     const next = structuredClone(state);
     const target = next.visits.find((item) => item.id === cmd.id)!;
     if (cmd.kind === "delete") {

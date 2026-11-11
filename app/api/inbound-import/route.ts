@@ -33,8 +33,8 @@ const rowSchema = z.object({
   helperId: z.string().trim().max(50).default(""),
   contact: z.string().trim().max(30).default(""),
   item: z.string().trim().min(1).max(20),
-  material: z.string().trim().min(1).max(80),
-  product: z.string().trim().min(1).max(150),
+  material: z.string().trim().max(80).default(""),
+  product: z.string().trim().max(150).default(""),
   quantity: z.number().positive().max(200000),
   unit: z.literal("KG"),
 }).strict();
@@ -60,6 +60,8 @@ export async function POST(request: Request) {
     );
     if (!canUpload || actor.plant === "ALL" && !actor.isAdmin)
       throw new HttpError("Your account is not authorized to upload this delivery type.", 403);
+    if (input.deliveryType !== "outbound" && input.rows.some((r) => !r.material || !r.product))
+      throw new HttpError("Material code and product description are required for inbound deliveries.", 400);
     const visitDirection = input.deliveryType === "outbound" ? "outbound" : "inbound";
     const isForProcess = (visit: Visit) =>
       visit.direction === visitDirection &&
