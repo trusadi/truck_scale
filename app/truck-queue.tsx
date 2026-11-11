@@ -3180,13 +3180,12 @@ function SettingsPanel({
               Delivery direction
               <Pick
                 value={direction}
-                onChange={(d) => setDirection(d as Direction | "return")}
+                onChange={(d) => setDirection(d as Direction)}
                 label="Tolerance direction"
                 className="full-width"
               >
                 <SelectItem value="inbound">Inbound</SelectItem>
                 <SelectItem value="outbound">Outbound</SelectItem>
-                <SelectItem value="return">Return</SelectItem>
               </Pick>
             </label>
             <label>
