@@ -52,8 +52,8 @@ export async function POST(request: Request) {
       throw new HttpError("The schedule changed. Refresh and try again.", 409);
     const visit = state.visits.find((item) => item.id === cmd.id);
     if (!visit) throw new HttpError("Delivery was not found.", 404);
-    if (visit.stage !== "scheduled" || visit.readings.length > 0 || visit.ticket !== null)
-      throw new HttpError("Only scheduled deliveries with no check-in or weighing activity can be changed.", 409);
+    if (["completed", "rejected", "cleared"].includes(visit.stage) && cmd.kind !== "delete")
+      throw new HttpError("This delivery has already been completed or closed.", 409);
     const next = structuredClone(state);
     const target = next.visits.find((item) => item.id === cmd.id)!;
     if (cmd.kind === "delete") {

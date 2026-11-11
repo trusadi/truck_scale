@@ -2243,28 +2243,30 @@ export default function TruckQueue({ today }: { today: string }) {
                     Check in truck
                   </button>
                 )}
+                {state?.actor.isAdmin && (
+                  <button className="btn btn-outline" onClick={() => {
+                    setEditError("");
+                    setEditDraft({
+                      id: selected.id,
+                      direction: selected.direction,
+                      date: selected.date,
+                      time: selected.time,
+                      supplier: selected.origin,
+                      plate: selected.plate,
+                      truckType: selected.truckType ?? "",
+                      hauler: selected.carrier ?? "",
+                      driver: selected.driver,
+                      driverId: selected.driverId ?? "",
+                      helperName: selected.helperName ?? "",
+                      helperId: selected.helperId ?? "",
+                      contact: selected.contact ?? "",
+                      lines: selected.lines.map((line) => ({ ...line })),
+                    });
+                    setDetail("");
+                  }}>Edit delivery</button>
+                )}
                 {state?.actor.isAdmin && selected.stage === "scheduled" && (
                   <>
-                    <button className="btn btn-outline" onClick={() => {
-                      setEditError("");
-                      setEditDraft({
-                        id: selected.id,
-                        direction: selected.direction,
-                        date: selected.date,
-                        time: selected.time,
-                        supplier: selected.origin,
-                        plate: selected.plate,
-                        truckType: selected.truckType ?? "",
-                        hauler: selected.carrier ?? "",
-                        driver: selected.driver,
-                        driverId: selected.driverId ?? "",
-                        helperName: selected.helperName ?? "",
-                        helperId: selected.helperId ?? "",
-                        contact: selected.contact ?? "",
-                        lines: selected.lines.map((line) => ({ ...line })),
-                      });
-                      setDetail("");
-                    }}>Edit scheduled delivery</button>
                     <button className="btn btn-outline" disabled={editBusy} onClick={async () => {
                       if (!window.confirm(`Remove scheduled ${selected.direction} delivery ${selected.lines[0]?.document}? This cannot be undone.`)) return;
                       setEditBusy(true);
@@ -2381,8 +2383,8 @@ export default function TruckQueue({ today }: { today: string }) {
       >
         <DialogContent className="checkin-dialog">
           <DialogHeader>
-            <DialogTitle>Edit scheduled {editDraft?.direction === "outbound" ? "outbound" : "inbound"} delivery</DialogTitle>
-            <DialogDescription>Correct delivery details or product rows. Edits are available only before check-in.</DialogDescription>
+            <DialogTitle>Edit {editDraft?.direction === "outbound" ? "outbound" : "inbound"} delivery</DialogTitle>
+            <DialogDescription>Correct delivery details or product rows.</DialogDescription>
           </DialogHeader>
           {editDraft && (
             <div className="checkin-form">
