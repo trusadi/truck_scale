@@ -617,6 +617,16 @@ export default function TruckQueue({ today }: { today: string }) {
   const [selectedDevice, setSelectedDevice] = useState("");
   const initialized = useRef(false),
     busyRef = useRef(false);
+  const weighCandidates =
+    state?.visits.filter(
+      (v) => v.direction === view && v.plant === plant && v.date === date,
+    ) ?? [];
+  const weighing =
+    weighCandidates.find((v) => v.id === weighId) ??
+    weighCandidates.find((v) =>
+      ["first_weigh", "second_weigh"].includes(v.stage),
+    ) ??
+    weighCandidates[0];
   const refresh = useCallback(async () => {
     try {
       const res = await fetch("/api/operations", { cache: "no-store" });
@@ -844,16 +854,6 @@ export default function TruckQueue({ today }: { today: string }) {
     .filter((v) => v.stage === "waiting")
     .sort((a, b) => (a.arrivedAt ?? "").localeCompare(b.arrivedAt ?? ""));
   const selected = state?.visits.find((v) => v.id === detail);
-  const weighCandidates =
-    state?.visits.filter(
-      (v) => v.direction === view && v.plant === plant && v.date === date,
-    ) ?? [];
-  const weighing =
-    weighCandidates.find((v) => v.id === weighId) ??
-    weighCandidates.find((v) =>
-      ["first_weigh", "second_weigh"].includes(v.stage),
-    ) ??
-    weighCandidates[0];
   const reviews =
     state?.visits.filter(
       (v) =>
