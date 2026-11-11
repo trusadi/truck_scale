@@ -612,7 +612,7 @@ export default function TruckQueue({ today }: { today: string }) {
     [weight, setWeight] = useState(""),
     [manualReason, setManualReason] = useState("");
   const [decisionReason, setDecisionReason] = useState("");
-  type ScaleDeviceReading = { weightKg: number; unit: string; deviceId: string; receivedAt: string; stale: boolean };
+  type ScaleDeviceReading = { weightKg: number; unit: string; deviceId: string; receivedAt: string; stale: boolean; plant?: string };
   const [scaleReadings, setScaleReadings] = useState<ScaleDeviceReading[]>([]);
   const [selectedDevice, setSelectedDevice] = useState("");
   const initialized = useRef(false),
@@ -3037,7 +3037,7 @@ function SettingsPanel({
     [configPlant, setConfigPlant] = useState(defaultPlant),
     [level, setLevel] = useState<ToleranceLevel>("company"),
     [material, setMaterial] = useState(firstMaterial),
-    [direction, setDirection] = useState<Direction | "return">("inbound");
+    [direction, setDirection] = useState<Direction>("inbound");
   const selectorKey = toleranceRuleKey({
     level,
     company,
@@ -4655,7 +4655,7 @@ function UsersPanel({ isAdmin, sites }: { isAdmin: boolean; sites: { id: string;
                   name: "",
                   password: "",
                   role: "operator",
-                  plant: state?.sites[0]?.id ?? "",
+                  plant: sites[0]?.id ?? "",
                   direction: "both",
                 });
               }

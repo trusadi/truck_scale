@@ -3,7 +3,7 @@
 export type InboundImportRow = {
   date: string;
   time: string;
-  type: "PO" | "STO";
+  type: "PO" | "STO" | "DO" | "SH";
   document: string;
   supplier: string;
   plate: string;

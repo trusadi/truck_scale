@@ -29,7 +29,7 @@ export async function identity(request: Request): Promise<Actor> {
     name: user.name,
     isAdmin: user.role === "admin",
     role: user.role,
-    plant: user.role === "admin" ? "ALL" : user.plant,
+    plant: (user.role === "admin" ? "ALL" : user.plant) as Actor["plant"],
     direction: user.direction,
   };
 }
