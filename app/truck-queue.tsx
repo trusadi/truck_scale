@@ -686,7 +686,9 @@ export default function TruckQueue({ today }: { today: string }) {
     if (source !== "scale" || !state?.capabilities.scaleConfigured) return;
     async function poll() {
       try {
-        const res = await fetch("/api/scale-reading", { cache: "no-store" });
+        const plant = weighing?.plant ?? (state?.actor.isAdmin ? "" : (state?.actor.plant ?? ""));
+        const url = plant ? `/api/scale-reading?plant=${encodeURIComponent(plant)}` : "/api/scale-reading";
+        const res = await fetch(url, { cache: "no-store" });
         if (!res.ok) return;
         const data = await res.json();
         const readings: ScaleDeviceReading[] = data.readings ?? [];
@@ -701,7 +703,7 @@ export default function TruckQueue({ today }: { today: string }) {
     void poll();
     const t = setInterval(poll, 3000);
     return () => clearInterval(t);
-  }, [source, state?.capabilities.scaleConfigured]);
+  }, [source, state?.capabilities.scaleConfigured, weighing?.plant]);
   async function run(input: Input, success: string) {
     if (!state || busyRef.current) return false;
     setBusy(true);

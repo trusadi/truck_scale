@@ -12,9 +12,12 @@ export async function GET(request: Request) {
     const state = await loadState();
     requireViewer(state, actor);
     const readings = await getAllScaleReadings();
-    const filtered = actor.isAdmin
-      ? readings
-      : readings.filter((r) => r.plant && r.plant.toUpperCase() === actor.plant.toUpperCase());
+    // ?plant= lets the UI narrow readings to the visit's plant (useful for admins)
+    const queryPlant = new URL(request.url).searchParams.get("plant")?.toUpperCase() ?? "";
+    const plantFilter = queryPlant || (actor.isAdmin ? "" : actor.plant.toUpperCase());
+    const filtered = plantFilter
+      ? readings.filter((r) => r.plant && r.plant.toUpperCase() === plantFilter)
+      : readings;
     return Response.json({
       readings: filtered.map((r) => ({ ...r, stale: isStale(r) })),
     });
