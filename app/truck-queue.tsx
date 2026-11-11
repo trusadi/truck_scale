@@ -1659,7 +1659,7 @@ export default function TruckQueue({ today }: { today: string }) {
                                     ) : (
                                       scaleReadings.map((r) => (
                                         <label
-                                          key={r.deviceId}
+                                          key={(r.plant ?? "") + "-" + r.deviceId}
                                           className={`scale-device-option${selectedDevice === r.deviceId ? " selected" : ""}${r.stale ? " stale" : ""}`}
                                           style={{ display: "flex", alignItems: "center", gap: "10px" }}
                                         >
