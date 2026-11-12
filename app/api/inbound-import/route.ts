@@ -22,7 +22,7 @@ const rowSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   type: z.enum(["PO", "STO", "DO", "SH", "RD"]),
-  document: z.string().trim().min(1).max(60),
+  document: z.string().trim().max(60).default(""),
   supplier: z.string().trim().max(150),
   plate: z.string().trim().max(20),
   truckType: z.string().trim().max(50).default(""),
@@ -60,6 +60,8 @@ export async function POST(request: Request) {
     );
     if (!canUpload || actor.plant === "ALL" && !actor.isAdmin)
       throw new HttpError("Your account is not authorized to upload this delivery type.", 403);
+    if (input.deliveryType !== "outbound" && input.rows.some((r) => !r.document))
+      throw new HttpError("Document number is required for inbound deliveries.", 400);
     if (input.deliveryType !== "outbound" && input.rows.some((r) => !r.material || !r.product))
       throw new HttpError("Material code and product description are required for inbound deliveries.", 400);
     if (input.deliveryType !== "outbound" && input.rows.some((r) => r.quantity <= 0))

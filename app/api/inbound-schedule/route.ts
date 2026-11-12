@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const lineSchema = z.object({
   type: z.enum(["PO", "STO", "RD", "DO"]),
-  document: z.string().trim().min(1).max(60),
+  document: z.string().trim().max(60).default(""),
   item: z.string().trim().min(1).max(20),
   material: z.string().trim().max(80).default(""),
   description: z.string().trim().max(150).default(""),
@@ -54,6 +54,8 @@ export async function POST(request: Request) {
     if (!visit) throw new HttpError("Delivery was not found.", 404);
     if (["completed", "rejected", "cleared"].includes(visit.stage) && cmd.kind !== "delete")
       throw new HttpError("This delivery has already been completed or closed.", 409);
+    if (cmd.kind === "edit" && visit.direction !== "outbound" && cmd.lines.some((l) => !l.document))
+      throw new HttpError("Document number is required for inbound deliveries.", 400);
     if (cmd.kind === "edit" && visit.direction !== "outbound" && cmd.lines.some((l) => !l.material || !l.description))
       throw new HttpError("Material code and product description are required for inbound deliveries.", 400);
     const next = structuredClone(state);
