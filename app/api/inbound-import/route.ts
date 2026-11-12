@@ -35,7 +35,7 @@ const rowSchema = z.object({
   item: z.string().trim().min(1).max(20),
   material: z.string().trim().max(80).default(""),
   product: z.string().trim().max(150).default(""),
-  quantity: z.number().positive().max(200000),
+  quantity: z.number().min(0).max(200000),
   unit: z.literal("KG"),
 }).strict();
 const schema = z.object({
@@ -62,6 +62,8 @@ export async function POST(request: Request) {
       throw new HttpError("Your account is not authorized to upload this delivery type.", 403);
     if (input.deliveryType !== "outbound" && input.rows.some((r) => !r.material || !r.product))
       throw new HttpError("Material code and product description are required for inbound deliveries.", 400);
+    if (input.deliveryType !== "outbound" && input.rows.some((r) => r.quantity <= 0))
+      throw new HttpError("Expected quantity must be greater than zero for inbound deliveries.", 400);
     const visitDirection = input.deliveryType === "outbound" ? "outbound" : "inbound";
     const isForProcess = (visit: Visit) =>
       visit.direction === visitDirection &&
