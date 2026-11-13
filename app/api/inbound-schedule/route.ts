@@ -69,9 +69,9 @@ export async function POST(request: Request) {
       const lineKeys = new Set<string>();
       for (const line of cmd.lines) {
         const key = line.document + "|" + line.item;
-        if (lineKeys.has(key)) throw new HttpError("Each document must have unique item numbers.");
-        lineKeys.add(key);
-        if (next.visits.some((other) => other.id !== target.id && other.plant === target.plant && other.date === cmd.date && other.lines.some((otherLine) => otherLine.document === line.document && otherLine.item === line.item)))
+        if (line.document && lineKeys.has(key)) throw new HttpError("Each document must have unique item numbers.");
+        if (line.document) lineKeys.add(key);
+        if (line.document && next.visits.some((other) => other.id !== target.id && other.plant === target.plant && other.date === cmd.date && other.lines.some((otherLine) => otherLine.document === line.document && otherLine.item === line.item)))
           throw new HttpError(`Document ${line.document}, item ${line.item} already exists at this site for ${cmd.date}.`);
       }
       target.date = cmd.date;

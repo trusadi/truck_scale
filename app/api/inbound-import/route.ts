@@ -92,15 +92,17 @@ export async function POST(request: Request) {
     }
     const visits: Visit[] = [];
     // Build a cross-date duplicate index for the whole plant upfront
+    // Only index lines that have a document number — blank documents (outbound optional) cannot be deduplicated by key
     const existingItems = new Set(state.visits
       .filter((visit) => visit.plant === input.plant && isForProcess(visit))
-      .flatMap((visit) => visit.lines.map((line) => `${line.document}|${line.item}`)));
+      .flatMap((visit) => visit.lines.filter((line) => line.document).map((line) => `${line.document}|${line.item}`)));
     const uploadedItems = new Set<string>();
     const uploadedLines: VisitLine[] = [];
     let importedGroups = 0;
     for (const rows of groups.values()) {
       const first = rows[0];
       if (rows.some((row) => {
+        if (!row.document) return false; // blank document: skip duplicate check
         const key = `${row.document}|${row.item}`;
         if (existingItems.has(key) || uploadedItems.has(key)) return true;
         uploadedItems.add(key);
