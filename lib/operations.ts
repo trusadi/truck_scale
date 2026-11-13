@@ -1095,9 +1095,7 @@ export function applyCommand(
     case "capture": {
       allowed("first_weigh", "second_weigh");
       if (
-        !v.expectedKg ||
-        !Number.isFinite(v.expectedKg) ||
-        v.expectedKg <= 0 ||
+        (v.direction !== "outbound" && (!v.expectedKg || !Number.isFinite(v.expectedKg) || v.expectedKg <= 0)) ||
         !v.productTickets.length
       )
         throw new Error(
