@@ -171,10 +171,17 @@ export async function getReading(
       reason: (body.reason ?? "").trim(),
     };
   if (body.source === "scale") {
-    const { getScaleReading, getLatestScaleReading, clearScaleReading, isStale } = await import("./scale-bridge");
-    const reading = body.deviceId
-      ? await getScaleReading(body.deviceId, actor.isAdmin ? undefined : actor.plant)
-      : await getLatestScaleReading();
+    const { getScaleReading, getAllScaleReadings, getLatestScaleReading, clearScaleReading, isStale } = await import("./scale-bridge");
+    let reading: Awaited<ReturnType<typeof getLatestScaleReading>>;
+    if (body.deviceId) {
+      reading = await getScaleReading(body.deviceId, actor.isAdmin ? undefined : actor.plant);
+      if (!reading && actor.isAdmin) {
+        const all = await getAllScaleReadings();
+        reading = all.find((r) => r.deviceId === body.deviceId) ?? null;
+      }
+    } else {
+      reading = await getLatestScaleReading();
+    }
     if (!reading) throw new HttpError("No weight reading from the weighbridge yet.", 503);
     if (isStale(reading)) throw new HttpError("The weighbridge reading is too old. Wait for a fresh reading.", 503);
     await clearScaleReading(reading.deviceId, reading.plant);
