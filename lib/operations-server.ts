@@ -5,6 +5,7 @@ import {
   applyCommand,
   canApprove,
   createOperations,
+  expectedWeightForLine,
   matchScope,
   normalizeOperations,
   type Actor,
@@ -136,12 +137,36 @@ export async function sendNotification(
     );
   for (const recipient of notification.to) {
     const links = await issueEmailApprovalLinks(visit.id, recipient, origin);
+    const result = visit.result!;
+    const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+    const lineRows = visit.lines.map((l) => {
+      const parts = [l.document, l.material, l.description].filter(Boolean).join(" · ");
+      return `  ${parts || "(no details)"} — expected ${fmt(expectedWeightForLine(l))} kg`;
+    });
     const text = [
+      "A weight exception requires your decision.",
+      "",
+      "DELIVERY DETAILS",
+      `Truck plate : ${visit.plate}`,
+      `Site        : ${visit.plant}`,
+      `Direction   : ${visit.direction}`,
+      `Date        : ${visit.date}`,
+      visit.ticket ? `Queue ticket: ${visit.ticket}` : "",
+      "",
+      "WEIGHT SUMMARY",
+      `Expected net: ${fmt(result.expected)} kg`,
+      `Measured net: ${fmt(result.net)} kg`,
+      `Variance    : ${fmt(result.variance)} kg (${result.percent.toFixed(2)}%)`,
+      "",
+      "PRODUCTS / DOCUMENTS",
+      ...lineRows,
+      "",
       "Review the delivery and submit your decision using one of these secure links:",
       "Approve: " + links.approve,
-      "Reject: " + links.reject,
+      "Reject:  " + links.reject,
+      "",
       "These links expire in 48 hours and can be used once. A decision reason is required.",
-    ].join("\n");
+    ].filter((l) => l !== undefined).join("\n");
     await sendMail({ to: recipient, subject: notification.subject, text });
   }
   const next = structuredClone(state);
