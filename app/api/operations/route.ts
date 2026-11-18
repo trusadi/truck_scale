@@ -117,6 +117,7 @@ const schema = z
     drNo: z.string().max(30).optional(),
     invoice: z.string().max(50).optional(),
     quantities: z.array(z.string().max(20)).max(50).optional(),
+    packagingWeights: z.array(z.string().max(20)).max(50).optional(),
   })
   .strict();
 export async function POST(request: Request) {

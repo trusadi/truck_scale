@@ -374,6 +374,7 @@ type PrintDraft = {
   drNo: string;
   invoice: string;
   quantities: string[];
+  packagingWeights: string[]; // per-line override in kg/unit; blank = use catalogue
 };
 
 function generateEntryExitPassHtml(
@@ -464,7 +465,11 @@ function generateEntryExitPassHtml(
     const expected = fmtKg(tkt.line.quantity);
     const grossAt  = grossReading ? fmtDT(grossReading.at) : "";
     const tareAt   = tareReading  ? fmtDT(tareReading.at)  : "";
-    const pkgKgPerUnit = materialCatalog.find((m) => m.code.toUpperCase() === tkt.line.material.toUpperCase())?.packagingWeight ?? 0;
+    const catalogPkgKg = materialCatalog.find((m) => m.code.toUpperCase() === tkt.line.material.toUpperCase())?.packagingWeight ?? 0;
+    const overridePkg = draft.packagingWeights?.[i];
+    const pkgKgPerUnit = overridePkg !== undefined && overridePkg !== "" && Number(overridePkg) > 0
+      ? Number(overridePkg)
+      : catalogPkgKg;
     const qtyNum = Number(qty) || 0;
     const totalPkg = netOfPackagingActive && pkgKgPerUnit > 0 && qtyNum > 0 ? Math.round(qtyNum * pkgKgPerUnit) : null;
     const netOfPkg = r && totalPkg !== null ? r.net - totalPkg : null;
@@ -1814,6 +1819,7 @@ export default function TruckQueue({ today }: { today: string }) {
                                 drNo: weighing.printDefaults?.drNo ?? "",
                                 invoice: weighing.printDefaults?.invoice ?? "",
                                 quantities: weighing.lines.map((_, i) => weighing.printDefaults?.quantities[i] ?? ""),
+                                packagingWeights: weighing.lines.map((_, i) => weighing.printDefaults?.packagingWeights?.[i] ?? ""),
                               })}
                             >
                               <Printer size={18} /> Print Entry/Exit Pass
@@ -2118,6 +2124,7 @@ export default function TruckQueue({ today }: { today: string }) {
                                   drNo: v.printDefaults?.drNo ?? "",
                                   invoice: v.printDefaults?.invoice ?? "",
                                   quantities: v.lines.map((_, i) => v.printDefaults?.quantities[i] ?? ""),
+                                  packagingWeights: v.lines.map((_, i) => v.printDefaults?.packagingWeights?.[i] ?? ""),
                                 })}
                               >
                                 <Printer size={17} /> Print Entry/Exit Pass
@@ -2479,6 +2486,31 @@ export default function TruckQueue({ today }: { today: string }) {
                     </label>
                   ))}
                 </div>
+                <h3>Packaging weight override</h3>
+                <p className="small-description">Kg per unit. Leave blank to use the value from the material catalogue.</p>
+                <div className="form-grid">
+                  {pv.lines.map((line, i) => {
+                    const catalogKg = state?.materialCatalog?.find((m) => m.code.toUpperCase() === line.material.toUpperCase())?.packagingWeight;
+                    return (
+                      <label key={line.document + "|" + line.item + "|pkg"}>
+                        {line.description || line.material || `Line ${i + 1}`}
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          maxLength={10}
+                          placeholder={catalogKg !== undefined ? `Catalogue: ${catalogKg} kg/unit` : "No catalogue value"}
+                          value={printDraft.packagingWeights?.[i] ?? ""}
+                          onChange={e => {
+                            const w = [...(printDraft.packagingWeights ?? pv.lines.map(() => ""))];
+                            w[i] = e.target.value;
+                            setPrintDraft({ ...printDraft, packagingWeights: w });
+                          }}
+                        />
+                      </label>
+                    );
+                  })}
+                </div>
                 <div className="form-actions">
                   <button className="btn btn-outline" onClick={() => setPrintDraft(null)}>Cancel</button>
                   <button
@@ -2498,6 +2530,7 @@ export default function TruckQueue({ today }: { today: string }) {
                             drNo: printDraft.drNo,
                             invoice: printDraft.invoice,
                             quantities: printDraft.quantities,
+                            packagingWeights: printDraft.packagingWeights,
                           }),
                         });
                       } finally {

@@ -126,7 +126,7 @@ export type Visit = {
   token: string;
   tokenExpires: string;
   events: Event[];
-  printDefaults?: { drNo: string; invoice: string; quantities: string[] };
+  printDefaults?: { drNo: string; invoice: string; quantities: string[]; packagingWeights?: string[] };
 };
 export type Supervisor = {
   email: string;
@@ -996,6 +996,7 @@ export function applyCommand(
       drNo: (cmd.drNo ?? "").trim(),
       invoice: (cmd.invoice ?? "").trim(),
       quantities: cmd.quantities ?? [],
+      packagingWeights: cmd.packagingWeights ?? [],
     };
     return s;
   }
