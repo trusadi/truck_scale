@@ -69,7 +69,7 @@ export async function mailerConfigured(): Promise<boolean> {
   return (await resolvedConfig()) !== null;
 }
 
-export async function sendMail(message: { to: string; subject: string; text: string }) {
+export async function sendMail(message: { to: string; subject: string; text: string; html?: string }) {
   const cfg = await resolvedConfig();
   if (!cfg) throw new HttpError("SMTP is not configured.", 503);
   const transporter = nodemailer.createTransport({
@@ -86,6 +86,7 @@ export async function sendMail(message: { to: string; subject: string; text: str
     to: message.to,
     subject: message.subject,
     text: message.text,
+    html: message.html,
   });
 }
 

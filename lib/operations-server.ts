@@ -139,6 +139,7 @@ export async function sendNotification(
     const links = await issueEmailApprovalLinks(visit.id, recipient, origin);
     const result = visit.result!;
     const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+    const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const lineRows = visit.lines.map((l) => {
       const parts = [l.document, l.material, l.description].filter(Boolean).join(" · ");
       return `  ${parts || "(no details)"} — expected ${fmt(expectedWeightForLine(l))} kg`;
@@ -161,13 +162,49 @@ export async function sendNotification(
       "PRODUCTS / DOCUMENTS",
       ...lineRows,
       "",
-      "Review the delivery and submit your decision using one of these secure links:",
+      "Review the delivery and submit your decision:",
       "Approve: " + links.approve,
       "Reject:  " + links.reject,
       "",
       "These links expire in 48 hours and can be used once. A decision reason is required.",
-    ].filter((l) => l !== undefined).join("\n");
-    await sendMail({ to: recipient, subject: notification.subject, text });
+    ].filter(Boolean).join("\n");
+    const htmlLineRows = visit.lines.map((l) => {
+      const parts = [l.document, l.material, l.description].filter(Boolean).map(esc).join(" · ");
+      return `<tr><td style="padding:4px 8px;border-bottom:1px solid #e2ebe5">${parts || "<em>no details</em>"}</td><td style="padding:4px 8px;border-bottom:1px solid #e2ebe5;text-align:right;white-space:nowrap">${fmt(expectedWeightForLine(l))} kg</td></tr>`;
+    }).join("");
+    const html = `<!DOCTYPE html><html><body style="margin:0;padding:0;background:#f4f7f5;font-family:Segoe UI,Arial,sans-serif;color:#18352c">
+<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
+<table width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:10px;overflow:hidden;border:1px solid #d4e0d9">
+  <tr><td style="background:#216247;padding:20px 28px"><p style="margin:0;color:#ffffff;font-weight:700;font-size:13px;letter-spacing:.05em">SMF TRUCK SCALE</p><h1 style="margin:4px 0 0;color:#ffffff;font-size:22px">Weight exception — decision required</h1></td></tr>
+  <tr><td style="padding:24px 28px">
+    <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:20px">
+      <tr><td colspan="2" style="padding-bottom:6px;font-weight:700;color:#47715e;font-size:12px;letter-spacing:.06em;text-transform:uppercase">Delivery details</td></tr>
+      <tr><td style="padding:3px 0;width:140px;color:#6b8878">Truck plate</td><td style="padding:3px 0;font-weight:600">${esc(visit.plate)}</td></tr>
+      <tr><td style="padding:3px 0;color:#6b8878">Site</td><td style="padding:3px 0">${esc(visit.plant)}</td></tr>
+      <tr><td style="padding:3px 0;color:#6b8878">Direction</td><td style="padding:3px 0">${esc(visit.direction)}</td></tr>
+      <tr><td style="padding:3px 0;color:#6b8878">Date</td><td style="padding:3px 0">${esc(visit.date)}</td></tr>
+      ${visit.ticket ? `<tr><td style="padding:3px 0;color:#6b8878">Queue ticket</td><td style="padding:3px 0">${esc(visit.ticket)}</td></tr>` : ""}
+    </table>
+    <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:20px">
+      <tr><td colspan="2" style="padding-bottom:6px;font-weight:700;color:#47715e;font-size:12px;letter-spacing:.06em;text-transform:uppercase">Weight summary</td></tr>
+      <tr><td style="padding:3px 0;width:140px;color:#6b8878">Expected net</td><td style="padding:3px 0">${fmt(result.expected)} kg</td></tr>
+      <tr><td style="padding:3px 0;color:#6b8878">Measured net</td><td style="padding:3px 0">${fmt(result.net)} kg</td></tr>
+      <tr><td style="padding:3px 0;color:#6b8878">Variance</td><td style="padding:3px 0;font-weight:600;color:#b42335">${fmt(result.variance)} kg (${result.percent.toFixed(2)}%)</td></tr>
+    </table>
+    <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;border:1px solid #e2ebe5;border-radius:6px;border-collapse:separate">
+      <tr><th colspan="2" style="padding:6px 8px;text-align:left;font-weight:700;color:#47715e;font-size:12px;letter-spacing:.06em;text-transform:uppercase;border-bottom:1px solid #e2ebe5">Products / documents</th></tr>
+      ${htmlLineRows}
+    </table>
+    <p style="margin:0 0 16px;color:#47715e">Review the delivery details above and submit your decision. A written reason is required.</p>
+    <table cellpadding="0" cellspacing="0"><tr>
+      <td style="padding-right:12px"><a href="${links.approve}" style="display:inline-block;padding:12px 24px;background:#216247;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:700;font-size:15px">Approve</a></td>
+      <td><a href="${links.reject}" style="display:inline-block;padding:12px 24px;background:#a52a3a;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:700;font-size:15px">Reject</a></td>
+    </tr></table>
+    <p style="margin:16px 0 0;font-size:12px;color:#8aaa98">These links expire in 48 hours and can each be used once.</p>
+  </td></tr>
+</table></td></tr></table>
+</body></html>`;
+    await sendMail({ to: recipient, subject: notification.subject, text, html });
   }
   const next = structuredClone(state);
   const target = next.notifications.find((item) => item.id === id)!;
