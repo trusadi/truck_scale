@@ -183,7 +183,7 @@ export async function sendNotification(
       <tr><td style="padding:3px 0;color:#6b8878">Site</td><td style="padding:3px 0">${esc(visit.plant)}</td></tr>
       <tr><td style="padding:3px 0;color:#6b8878">Direction</td><td style="padding:3px 0">${esc(visit.direction)}</td></tr>
       <tr><td style="padding:3px 0;color:#6b8878">Date</td><td style="padding:3px 0">${esc(visit.date)}</td></tr>
-      ${visit.ticket ? `<tr><td style="padding:3px 0;color:#6b8878">Queue ticket</td><td style="padding:3px 0">${esc(visit.ticket)}</td></tr>` : ""}
+      ${visit.ticket != null ? `<tr><td style="padding:3px 0;color:#6b8878">Queue ticket</td><td style="padding:3px 0">${visit.ticket}</td></tr>` : ""}
     </table>
     <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:20px">
       <tr><td colspan="2" style="padding-bottom:6px;font-weight:700;color:#47715e;font-size:12px;letter-spacing:.06em;text-transform:uppercase">Weight summary</td></tr>
