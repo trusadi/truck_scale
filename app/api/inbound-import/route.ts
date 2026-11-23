@@ -37,6 +37,7 @@ const rowSchema = z.object({
   product: z.string().trim().max(150).default(""),
   quantity: z.number().min(0).max(200000),
   unit: z.literal("KG"),
+  expectedGrossKg: z.number().positive().max(200000).optional(),
 }).strict();
 const schema = z.object({
   revision: z.number().int().nonnegative(),
@@ -66,6 +67,8 @@ export async function POST(request: Request) {
       throw new HttpError("Material code and product description are required for inbound deliveries.", 400);
     if (input.deliveryType !== "outbound" && input.rows.some((r) => r.quantity <= 0))
       throw new HttpError("Expected quantity must be greater than zero for inbound deliveries.", 400);
+    if (input.deliveryType !== "outbound" && input.rows.some((r) => !r.expectedGrossKg || r.expectedGrossKg <= 0))
+      throw new HttpError("Expected gross weight is required for inbound deliveries.", 400);
     const visitDirection = input.deliveryType === "outbound" ? "outbound" : "inbound";
     const isForProcess = (visit: Visit) =>
       visit.direction === visitDirection &&
@@ -138,6 +141,7 @@ export async function POST(request: Request) {
         carrier: first.hauler || first.supplier,
         lines,
         expectedKg: rows.reduce((sum, row) => sum + row.quantity, 0),
+        ...(first.expectedGrossKg ? { expectedGrossKg: first.expectedGrossKg } : {}),
         stage: "scheduled",
         ticket: null,
         arrivedAt: null,
@@ -169,6 +173,7 @@ export async function POST(request: Request) {
           sequence: firstSequence + index + 1,
         })));
         matchingVisit.expectedKg = (matchingVisit.expectedKg ?? 0) + (importedVisit.expectedKg ?? 0);
+        if (importedVisit.expectedGrossKg) matchingVisit.expectedGrossKg = importedVisit.expectedGrossKg;
         matchingVisit.events.push(...importedVisit.events);
         matchingVisit.events.push({ at: now, text: "Products added to existing truck appointment", by: actor.email });
       } else {

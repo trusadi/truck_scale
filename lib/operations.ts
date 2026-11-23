@@ -108,6 +108,7 @@ export type Visit = {
   carrier: string;
   lines: VisitLine[];
   expectedKg: number | null;
+  expectedGrossKg?: number;
   stage: Stage;
   ticket: number | null;
   arrivedAt: string | null;
