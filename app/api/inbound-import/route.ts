@@ -67,7 +67,7 @@ export async function POST(request: Request) {
       throw new HttpError("Document number is required for inbound deliveries.", 400);
     if (input.deliveryType !== "outbound" && input.rows.some((r) => !r.material || !r.product))
       throw new HttpError("Material code and product description are required for inbound deliveries.", 400);
-    if (input.deliveryType !== "outbound" && input.rows.some((r) => r.quantity <= 0))
+    if (input.deliveryType !== "outbound" && input.rows.some((r) => r.quantity <= 0 && r.type !== "DD"))
       throw new HttpError("Expected quantity must be greater than zero for inbound deliveries.", 400);
     if (input.deliveryType !== "outbound" && input.rows.some((r) => !r.expectedGrossKg || r.expectedGrossKg <= 0))
       throw new HttpError("Expected gross weight is required for inbound deliveries.", 400);

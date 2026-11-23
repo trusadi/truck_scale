@@ -154,7 +154,7 @@ export async function parseInboundWorkbook(file: File): Promise<InboundImportRow
     const itemRaw = get(row, columns.item);
     const item = /^\d+$/.test(itemRaw) ? itemRaw.padStart(5, "0") : itemRaw;
     const unit = get(row, columns.unit).toUpperCase();
-    if (!type || !date || !time || !document || !item || !material || !product || !Number.isFinite(quantity) || quantity <= 0 || !["KG", "KGS", "KILOGRAM", "KILOGRAMS"].includes(unit))
+    if (!type || !date || !time || !document || !item || !material || !product || !Number.isFinite(quantity) || (quantity <= 0 && type !== "DD") || !["KG", "KGS", "KILOGRAM", "KILOGRAMS"].includes(unit))
       throw new Error(`Invalid data on Excel row ${headerIndex + result.length + 2}. Check type, date, time, document, item, product, expected cargo, and UoM (KG).`);
     const rawGross = get(row, columns.expectedGrossKg);
     const expectedGrossKg = rawGross ? Number(rawGross.replace(/,/g, "")) : undefined;
