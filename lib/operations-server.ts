@@ -116,6 +116,8 @@ export async function sendNotification(
   revision: number,
   actor?: Actor,
   origin = "",
+  notifyRecipient?: string,
+  notifyRemarks?: string,
 ) {
   const state = await loadState();
   const notification = state.notifications.find((item) => item.id === id);
@@ -135,7 +137,12 @@ export async function sendNotification(
       "Another user made a change. Refresh and retry; your input has been kept.",
       409,
     );
-  for (const recipient of notification.to) {
+  const recipients = notifyRecipient
+    ? notification.to.filter((r) => r.toLowerCase() === notifyRecipient.toLowerCase())
+    : notification.to;
+  if (!recipients.length)
+    throw new HttpError("The selected recipient is not assigned to this notification.", 400);
+  for (const recipient of recipients) {
     const links = await issueEmailApprovalLinks(visit.id, recipient, origin);
     const result = visit.result!;
     const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -161,6 +168,8 @@ export async function sendNotification(
       "",
       "PRODUCTS / DOCUMENTS",
       ...lineRows,
+      "",
+      ...(notifyRemarks ? ["", "REMARKS", notifyRemarks] : []),
       "",
       "Review the delivery and submit your decision:",
       "Approve: " + links.approve,
@@ -195,6 +204,7 @@ export async function sendNotification(
       <tr><th colspan="2" style="padding:6px 8px;text-align:left;font-weight:700;color:#47715e;font-size:12px;letter-spacing:.06em;text-transform:uppercase;border-bottom:1px solid #e2ebe5">Products / documents</th></tr>
       ${htmlLineRows}
     </table>
+    ${notifyRemarks ? `<div style="margin-bottom:20px;padding:12px 14px;background:#f4f7f5;border-left:3px solid #216247;border-radius:4px"><p style="margin:0 0 4px;font-weight:700;color:#47715e;font-size:12px;letter-spacing:.06em;text-transform:uppercase">Remarks</p><p style="margin:0">${esc(notifyRemarks)}</p></div>` : ""}
     <p style="margin:0 0 16px;color:#47715e">Review the delivery details above and submit your decision. A written reason is required.</p>
     <table cellpadding="0" cellspacing="0"><tr>
       <td style="padding-right:12px"><a href="${links.approve}" style="display:inline-block;padding:12px 24px;background:#216247;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:700;font-size:15px">Approve</a></td>

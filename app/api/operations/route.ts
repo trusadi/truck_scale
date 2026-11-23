@@ -118,6 +118,8 @@ const schema = z
     invoice: z.string().max(50).optional(),
     quantities: z.array(z.string().max(20)).max(50).optional(),
     packagingWeights: z.array(z.string().max(20)).max(50).optional(),
+    notifyRecipient: z.string().trim().toLowerCase().email().max(200).optional(),
+    notifyRemarks: z.string().trim().max(1000).optional(),
   })
   .strict();
 export async function POST(request: Request) {
@@ -133,7 +135,7 @@ export async function POST(request: Request) {
       const proto = request.headers.get("x-forwarded-proto")?.split(",")[0].trim() ?? new URL(request.url).protocol.replace(":", "");
       const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? new URL(request.url).host;
       const publicOrigin = `${proto}://${host}`;
-      await sendNotification(body.id ?? "", body.revision, actor, publicOrigin);
+      await sendNotification(body.id ?? "", body.revision, actor, publicOrigin, body.notifyRecipient, body.notifyRemarks);
       return Response.json(await operatorView(await loadState(), actor), {
         headers: { "Cache-Control": "no-store" },
       });

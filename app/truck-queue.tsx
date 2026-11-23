@@ -602,7 +602,9 @@ export default function TruckQueue({ today }: { today: string }) {
     [qrImage, setQrImage] = useState("");
   const [emailId, setEmailId] = useState(""),
     [weighId, setWeighId] = useState(""),
-    [reviewId, setReviewId] = useState("");
+    [reviewId, setReviewId] = useState(""),
+    [notifyRecipient, setNotifyRecipient] = useState(""),
+    [notifyRemarks, setNotifyRemarks] = useState("");
   const [dialog, setDialog] = useState<{
       kind: "checkin" | "hold";
       id: string;
@@ -2956,7 +2958,11 @@ export default function TruckQueue({ today }: { today: string }) {
       <Dialog
         open={!!email}
         onOpenChange={(open) => {
-          if (!open) setEmailId("");
+          if (!open) {
+            setEmailId("");
+            setNotifyRecipient("");
+            setNotifyRemarks("");
+          }
         }}
       >
         <DialogContent className="email-dialog">
@@ -2986,6 +2992,33 @@ export default function TruckQueue({ today }: { today: string }) {
                 Review this delivery in the application
               </a>
               <div className="source-notice">{email.detail}</div>
+              {email.to.length > 0 && (
+                <div className="form-row">
+                  <label htmlFor="notify-recipient">Recipient</label>
+                  <select
+                    id="notify-recipient"
+                    className="input"
+                    value={notifyRecipient || email.to[0]}
+                    onChange={(e) => setNotifyRecipient(e.target.value)}
+                  >
+                    {email.to.map((addr) => (
+                      <option key={addr} value={addr}>{addr}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <div className="form-row">
+                <label htmlFor="notify-remarks">Remarks (optional)</label>
+                <textarea
+                  id="notify-remarks"
+                  className="input"
+                  rows={3}
+                  maxLength={1000}
+                  placeholder="Add a remark to include in the email…"
+                  value={notifyRemarks}
+                  onChange={(e) => setNotifyRemarks(e.target.value)}
+                />
+              </div>
               <button
                 className="btn btn-primary"
                 disabled={
@@ -2996,7 +3029,12 @@ export default function TruckQueue({ today }: { today: string }) {
                 }
                 onClick={() =>
                   void run(
-                    { kind: "notify", id: email.id },
+                    {
+                      kind: "notify",
+                      id: email.id,
+                      notifyRecipient: notifyRecipient || email.to[0],
+                      notifyRemarks: notifyRemarks.trim() || undefined,
+                    },
                     "Notification processed",
                   )
                 }
