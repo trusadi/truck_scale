@@ -1568,13 +1568,9 @@ export default function TruckQueue({ today }: { today: string }) {
                             </div>
                           </div>
                           {weighing.grossWeightCheck && (
-                            <section className={"weight-result " + (weighing.grossWeightCheck.within ? "result-good" : "result-exception")} style={{ marginTop: 12 }}>
+                            <section className="weight-result" style={{ marginTop: 12 }}>
                               <div className="result-header">
-                                <h3>
-                                  {weighing.grossWeightCheck.within
-                                    ? "Gross weight within tolerance"
-                                    : "Gross weight exception"}
-                                </h3>
+                                <h3>Gross weight comparison</h3>
                               </div>
                               <div className="result-numbers">
                                 <div>
@@ -1597,10 +1593,6 @@ export default function TruckQueue({ today }: { today: string }) {
                                   </em>
                                 </div>
                               </div>
-                              <p className="tolerance-foot">
-                                Allowable range: {kg(weighing.grossWeightCheck.min)} – {kg(weighing.grossWeightCheck.max)} kg ·{" "}
-                                {weighing.grossWeightCheck.rule.appliedLabel ?? weighing.grossWeightCheck.rule.appliedLevel} rule v{weighing.grossWeightCheck.rule.version}
-                              </p>
                             </section>
                           )}
                           <ProductTicketList visit={weighing} />
