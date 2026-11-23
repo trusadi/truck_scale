@@ -63,7 +63,7 @@ export type GrossWeightCheck = {
 export type Event = { at: string; text: string; by: string };
 export type VisitLine = {
   document: string;
-  type: "PO" | "STO" | "DO" | "RD" | "SH";
+  type: "PO" | "STO" | "DO" | "RD" | "SH" | "RS" | "SO" | "DD";
   item: string;
   material: string;
   description: string;

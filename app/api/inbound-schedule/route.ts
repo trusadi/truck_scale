@@ -6,7 +6,7 @@ import { createProductTickets } from "@/lib/operations";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const lineSchema = z.object({
-  type: z.enum(["PO", "STO", "RD", "DO"]),
+  type: z.enum(["PO", "STO", "RD", "DO", "SH", "RS", "SO", "DD"]),
   document: z.string().trim().max(60).default(""),
   item: z.string().trim().min(1).max(20),
   material: z.string().trim().max(80).default(""),

@@ -3,7 +3,7 @@
 export type InboundImportRow = {
   date: string;
   time: string;
-  type: "PO" | "STO" | "DO" | "SH";
+  type: "PO" | "STO" | "DO" | "SH" | "RS" | "SO" | "DD";
   document: string;
   supplier: string;
   plate: string;
@@ -134,10 +134,17 @@ export async function parseInboundWorkbook(file: File): Promise<InboundImportRow
       .some((index) => get(row, index).trim() !== "");
     if (!hasDeliveryData) continue;
     const rawType = get(row, columns.type).toUpperCase().replace(/[^A-Z]/g, "");
-    const type = rawType === "PO" ? "PO" : [
-      "STO", "SHIP", "SHIPMENT", "DO", "DELIVERY", "OUTBOUND",
-      "RD", "RETURN", "RETURNDELIVERY",
-    ].includes(rawType) ? "STO" : null;
+    const TYPE_MAP: Record<string, InboundImportRow["type"]> = {
+      PO: "PO", PURCHASEORDER: "PO",
+      STO: "STO", STOCKTRANSFER: "STO", STOCKTRANSFERORDER: "STO",
+      DO: "DO", SHIP: "DO", SHIPMENT: "DO", DELIVERY: "DO", DELIVERYORDER: "DO",
+      SH: "SH", SHIPMENT2: "SH",
+      RD: "RD", RETURN: "RD", RETURNDELIVERY: "RD",
+      RS: "RS", RESERVATION: "RS",
+      SO: "SO", SALESORDER: "SO",
+      DD: "DD", DIRECTDELIVERY: "DD",
+    };
+    const type = TYPE_MAP[rawType] ?? null;
     const quantity = Number(get(row, columns.quantity).replace(/,/g, ""));
     const date = excelDate(get(row, columns.date));
     const time = excelTime(get(row, columns.time));
