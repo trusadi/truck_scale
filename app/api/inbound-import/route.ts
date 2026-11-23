@@ -61,6 +61,8 @@ export async function POST(request: Request) {
     );
     if (!canUpload || actor.plant === "ALL" && !actor.isAdmin)
       throw new HttpError("Your account is not authorized to upload this delivery type.", 403);
+    if (input.deliveryType !== "outbound" && input.rows.some((r) => !r.plate.trim()))
+      throw new HttpError("Truck plate is required for inbound deliveries.", 400);
     if (input.deliveryType !== "outbound" && input.rows.some((r) => !r.document))
       throw new HttpError("Document number is required for inbound deliveries.", 400);
     if (input.deliveryType !== "outbound" && input.rows.some((r) => !r.material || !r.product))
