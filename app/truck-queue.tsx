@@ -2993,7 +2993,7 @@ export default function TruckQueue({ today }: { today: string }) {
               </a>
               <div className="source-notice">{email.detail}</div>
               {email.to.length > 0 && (
-                <div className="form-row">
+                <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                   <label htmlFor="notify-recipient">Recipient</label>
                   <select
                     id="notify-recipient"
@@ -3007,12 +3007,12 @@ export default function TruckQueue({ today }: { today: string }) {
                   </select>
                 </div>
               )}
-              <div className="form-row">
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 <label htmlFor="notify-remarks">Remarks (optional)</label>
                 <textarea
                   id="notify-remarks"
                   className="input"
-                  rows={3}
+                  rows={5}
                   maxLength={1000}
                   placeholder="Add a remark to include in the email…"
                   value={notifyRemarks}
