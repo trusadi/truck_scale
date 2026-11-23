@@ -1567,6 +1567,42 @@ export default function TruckQueue({ today }: { today: string }) {
                               </p>
                             </div>
                           </div>
+                          {weighing.grossWeightCheck && (
+                            <section className={"weight-result " + (weighing.grossWeightCheck.within ? "result-good" : "result-exception")} style={{ marginTop: 12 }}>
+                              <div className="result-header">
+                                <h3>
+                                  {weighing.grossWeightCheck.within
+                                    ? "Gross weight within tolerance"
+                                    : "Gross weight exception"}
+                                </h3>
+                              </div>
+                              <div className="result-numbers">
+                                <div>
+                                  <span>Expected gross</span>
+                                  <strong>{kg(weighing.grossWeightCheck.expected)} <small>kg</small></strong>
+                                </div>
+                                <div>
+                                  <span>Actual gross</span>
+                                  <strong>{kg(weighing.grossWeightCheck.actual)} <small>kg</small></strong>
+                                </div>
+                                <div>
+                                  <span>Variance</span>
+                                  <strong>
+                                    {weighing.grossWeightCheck.variance > 0 ? "+" : ""}
+                                    {kg(weighing.grossWeightCheck.variance)} <small>kg</small>
+                                  </strong>
+                                  <em>
+                                    {weighing.grossWeightCheck.percent > 0 ? "+" : ""}
+                                    {weighing.grossWeightCheck.percent.toFixed(2)}%
+                                  </em>
+                                </div>
+                              </div>
+                              <p className="tolerance-foot">
+                                Allowable range: {kg(weighing.grossWeightCheck.min)} – {kg(weighing.grossWeightCheck.max)} kg ·{" "}
+                                {weighing.grossWeightCheck.rule.appliedLabel ?? weighing.grossWeightCheck.rule.appliedLevel} rule v{weighing.grossWeightCheck.rule.version}
+                              </p>
+                            </section>
+                          )}
                           <ProductTicketList visit={weighing} />
                           {["first_weigh", "second_weigh"].includes(
                             weighing.stage,

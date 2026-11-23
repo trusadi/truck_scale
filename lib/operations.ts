@@ -53,6 +53,17 @@ export type Result = {
   rule: Rule;
   measuredAt: string;
 };
+export type GrossWeightCheck = {
+  actual: number;
+  expected: number;
+  variance: number;
+  percent: number;
+  within: boolean;
+  min: number;
+  max: number;
+  rule: Rule;
+  measuredAt: string;
+};
 export type Event = { at: string; text: string; by: string };
 export type VisitLine = {
   document: string;
@@ -109,6 +120,7 @@ export type Visit = {
   lines: VisitLine[];
   expectedKg: number | null;
   expectedGrossKg?: number;
+  grossWeightCheck?: GrossWeightCheck;
   stage: Stage;
   ticket: number | null;
   arrivedAt: string | null;
@@ -251,7 +263,7 @@ export const ruleKey = (v: Pick<Visit, "company" | "plant" | "direction">) =>
 export function resolveTolerance(
   state: Pick<Operations, "rules">,
   visit: Pick<Visit, "company" | "plant" | "direction">,
-  material: string,
+  material: string | undefined,
 ) {
   const selectors: ToleranceSelector[] = [
     {
@@ -419,6 +431,23 @@ export function compareWeight(
     gross,
     tare,
     net,
+    expected,
+    variance,
+    percent: (variance / expected) * 100,
+    within: variance >= -shortage - 0.000001 && variance <= excess + 0.000001,
+    min: round(expected - shortage),
+    max: round(expected + excess),
+    rule: { ...rule },
+    measuredAt: at,
+  };
+}
+export function compareGrossWeight(actual: number, expected: number, rule: Rule, at: string): GrossWeightCheck {
+  const round = (n: number) => Math.round(n * 100) / 100;
+  const variance = round(actual - expected);
+  const shortage = rule.unit === "kg" ? rule.shortage : (expected * rule.shortage) / 100;
+  const excess   = rule.unit === "kg" ? rule.excess   : (expected * rule.excess)   / 100;
+  return {
+    actual,
     expected,
     variance,
     percent: (variance / expected) * 100,
@@ -1126,6 +1155,10 @@ export function applyCommand(
             (v.direction === "inbound" ? "loaded" : "empty") +
             " truck weight",
         });
+        if (v.direction === "inbound" && v.expectedGrossKg && v.expectedGrossKg > 0) {
+          const grossRule = resolveTolerance(s, v, undefined);
+          v.grossWeightCheck = compareGrossWeight(r.kg, v.expectedGrossKg, grossRule, now);
+        }
         v.stage = "handling";
         text =
           (v.direction === "inbound" ? "Loaded" : "Empty") +
