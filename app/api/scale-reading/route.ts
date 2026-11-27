@@ -31,14 +31,30 @@ const schema = z.object({
   unit: z.enum(["kg", "t"]).default("kg"),
   deviceId: z.string().min(1).max(100),
   plant: z.string().min(1).max(10).regex(/^[A-Za-z0-9]+$/).optional(),
+  transType: z.string().max(50).optional(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+  transNumber: z.string().max(100).optional(),
 });
+
+function normalizeDirection(transType?: string): "inbound" | "outbound" | undefined {
+  const t = (transType ?? "").toLowerCase().replace(/[^a-z]/g, "");
+  if (t === "delivery") return "inbound";
+  if (t === "withdrawal") return "outbound";
+  return undefined;
+}
 
 // POST — called by the scale bridge agent to push a new reading
 export async function POST(request: Request) {
   try {
     checkApiKey(request);
-    const body = schema.parse(await request.json());
-    const reading = { ...body, receivedAt: new Date().toISOString() };
+    const { transType, ...body } = schema.parse(await request.json());
+    const direction = normalizeDirection(transType);
+    const reading = {
+      ...body,
+      ...(direction ? { direction } : {}),
+      receivedAt: new Date().toISOString(),
+    };
     await saveScaleReading(reading);
     return Response.json({ ok: true, receivedAt: reading.receivedAt });
   } catch (e) {

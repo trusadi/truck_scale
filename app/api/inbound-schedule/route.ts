@@ -13,6 +13,7 @@ const lineSchema = z.object({
   description: z.string().trim().max(150).default(""),
   quantity: z.number().positive().max(200000),
   unit: z.literal("KG"),
+  materialType: z.enum(["RM", "FG"]).optional(),
 }).strict();
 const schema = z.discriminatedUnion("kind", [
   z.object({

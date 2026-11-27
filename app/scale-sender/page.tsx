@@ -7,8 +7,23 @@ export default function ScaleSender() {
   const [deviceId, setDeviceId] = useState("SCALE-01");
   const [weightKg, setWeightKg] = useState("");
   const [unit, setUnit] = useState("kg");
+  const [transType, setTransType] = useState("");
+  const [date, setDate] = useState("");
+  const [time, setTime] = useState("");
+  const [transNumber, setTransNumber] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+
+  const payload = {
+    deviceId: deviceId.trim() || "SCALE-01",
+    weightKg: parseFloat(weightKg) || 0,
+    unit,
+    plant: plant.trim().toUpperCase() || "PAG",
+    ...(transType ? { transType } : {}),
+    ...(date ? { date } : {}),
+    ...(time ? { time } : {}),
+    ...(transNumber.trim() ? { transNumber: transNumber.trim() } : {}),
+  };
 
   const send = async () => {
     if (!plant.trim()) { setResult({ ok: false, message: "Plant code is required." }); return; }
@@ -22,7 +37,7 @@ export default function ScaleSender() {
       const res = await fetch("/api/scale-reading", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ deviceId: deviceId.trim(), weightKg: kg, unit, plant: plant.trim().toUpperCase() }),
+        body: JSON.stringify(payload),
       });
       if (res.ok) {
         setResult({ ok: true, message: `Sent: [${plant.trim().toUpperCase()}] ${deviceId.trim()} — ${kg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${unit}` });
@@ -63,6 +78,7 @@ export default function ScaleSender() {
             value={deviceId}
             onChange={(e) => setDeviceId(e.target.value)}
             placeholder="e.g. SCALE-01"
+            maxLength={100}
           />
         </label>
 
@@ -89,8 +105,61 @@ export default function ScaleSender() {
           </div>
         </label>
 
-        <div style={{ background: "#f4f8f5", border: "1px solid #d4dfd7", borderRadius: 5, padding: "10px 12px", fontSize: ".8rem", color: "#7a9080", fontFamily: "monospace" }}>
-          {JSON.stringify({ deviceId: deviceId.trim() || "SCALE-01", weightKg: parseFloat(weightKg) || 0, unit, plant: plant.trim().toUpperCase() || "PAG" })}
+        <label style={labelStyle}>
+          Trans Type <span style={{ fontWeight: 400, color: "#9ab0a0" }}>(optional)</span>
+          <select
+            style={inputStyle}
+            value={transType}
+            onChange={(e) => setTransType(e.target.value)}
+          >
+            <option value="">— not specified —</option>
+            <option value="Delivery">Delivery (Inbound)</option>
+            <option value="Withdrawal">Withdrawal (Outbound)</option>
+          </select>
+        </label>
+
+        <label style={labelStyle}>
+          Date <span style={{ fontWeight: 400, color: "#9ab0a0" }}>(optional)</span>
+          <input
+            style={inputStyle}
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
+        </label>
+
+        <label style={labelStyle}>
+          Time <span style={{ fontWeight: 400, color: "#9ab0a0" }}>(optional)</span>
+          <input
+            style={inputStyle}
+            type="time"
+            value={time}
+            onChange={(e) => setTime(e.target.value)}
+          />
+        </label>
+
+        <label style={labelStyle}>
+          Trans Number <span style={{ fontWeight: 400, color: "#9ab0a0" }}>(optional)</span>
+          <input
+            style={inputStyle}
+            value={transNumber}
+            onChange={(e) => setTransNumber(e.target.value)}
+            placeholder="e.g. TXN-20261125-001"
+            maxLength={100}
+          />
+        </label>
+
+        <div style={{ background: "#f4f8f5", border: "1px solid #d4dfd7", borderRadius: 5, padding: "10px 12px", fontSize: ".8rem", color: "#7a9080", fontFamily: "monospace", wordBreak: "break-all" }}>
+          {JSON.stringify({
+            deviceId: deviceId.trim() || "SCALE-01",
+            weightKg: parseFloat(weightKg) || 0,
+            unit,
+            plant: plant.trim().toUpperCase() || "PAG",
+            transType: transType || "Delivery",
+            date: date || "YYYY-MM-DD",
+            time: time || "HH:MM",
+            transNumber: transNumber.trim() || "TXN-001",
+          })}
         </div>
 
         <button

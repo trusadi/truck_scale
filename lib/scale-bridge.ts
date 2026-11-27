@@ -6,6 +6,10 @@ export type ScaleReading = {
   deviceId: string;
   receivedAt: string;
   plant?: string;
+  direction?: "inbound" | "outbound";
+  date?: string;
+  time?: string;
+  transNumber?: string;
 };
 
 const PREFIX = "scale-device-";

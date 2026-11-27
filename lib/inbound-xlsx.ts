@@ -20,6 +20,7 @@ export type InboundImportRow = {
   quantity: number;
   unit: "KG";
   expectedGrossKg?: number;
+  materialType?: "RM" | "FG";
 };
 
 async function zipEntry(bytes: ArrayBuffer, wanted: string): Promise<string> {
@@ -124,6 +125,7 @@ export async function parseInboundWorkbook(file: File): Promise<InboundImportRow
     contact: find("contact", "contactno"), item: find("item"), material: find("productcode"),
     product: find("product"), quantity: find("expectednetcargo"), unit: find("uom"),
     expectedGrossKg: find("expectedgrossweight", "grossweight", "expectedgross", "grosskg", "grossweightkg", "expectedgrossweightkg"),
+    materialType: find("materialtype", "producttype", "mattype", "rmfg"),
   };
   const required = ["date", "time", "type", "document", "plate", "driver", "item", "material", "product", "quantity", "unit"] as const;
   if (required.some((key) => columns[key] === undefined)) throw new Error("The workbook headers do not match the Truck Scale upload template.");
@@ -158,11 +160,16 @@ export async function parseInboundWorkbook(file: File): Promise<InboundImportRow
       throw new Error(`Invalid data on Excel row ${headerIndex + result.length + 2}. Check type, date, time, document, item, product, expected cargo, and UoM (KG).`);
     const rawGross = get(row, columns.expectedGrossKg);
     const expectedGrossKg = rawGross ? Number(rawGross.replace(/,/g, "")) : undefined;
+    const rawMatType = get(row, columns.materialType).toUpperCase().replace(/[^A-Z]/g, "");
+    const materialType: "RM" | "FG" | undefined = rawMatType === "RM" || rawMatType === "RAWMATERIAL" || rawMatType === "RAW" ? "RM"
+      : rawMatType === "FG" || rawMatType === "FINISHEDGOODS" || rawMatType === "FINISHED" ? "FG"
+      : undefined;
     result.push({ date, time, type, document, supplier: get(row, columns.supplier), plate: get(row, columns.plate),
       truckType: get(row, columns.truckType), hauler: get(row, columns.hauler), driver: get(row, columns.driver),
       driverId: get(row, columns.driverId), helperName: get(row, columns.helperName), helperId: get(row, columns.helperId),
       contact: get(row, columns.contact), item, material, product, quantity, unit: "KG",
-      ...(expectedGrossKg && Number.isFinite(expectedGrossKg) && expectedGrossKg > 0 ? { expectedGrossKg } : {}) });
+      ...(expectedGrossKg && Number.isFinite(expectedGrossKg) && expectedGrossKg > 0 ? { expectedGrossKg } : {}),
+      ...(materialType ? { materialType } : {}) });
     if (result.length > 500) throw new Error("A single upload can contain up to 500 product rows.");
   }
   if (!result.length) throw new Error("The workbook contains no delivery rows.");

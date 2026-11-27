@@ -4,6 +4,7 @@ export { HttpError } from "./http-error";
 import {
   applyCommand,
   canApprove,
+  canOperate,
   createOperations,
   expectedWeightForLine,
   matchScope,
@@ -123,7 +124,7 @@ export async function sendNotification(
   const notification = state.notifications.find((item) => item.id === id);
   if (!notification) throw new HttpError("Notification was not found.", 404);
   const visit = state.visits.find((item) => item.id === notification.visitId);
-  if (!visit || (actor && !canApprove(actor, visit)))
+  if (!visit || (actor && !canOperate(actor, visit)))
     throw new HttpError("This action is unavailable.", 403);
   if (!notification.to.length)
     throw new HttpError("No supervisor is configured for this site and direction.", 503);

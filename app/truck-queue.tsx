@@ -415,9 +415,25 @@ function generateEntryExitPassHtml(
 
   let disposition = "";
   if (visit.result) {
-    if (visit.decision?.outcome === "approved" || visit.result.within) disposition = "CLEARED";
-    else if (visit.result.variance < 0) disposition = "UNDERWEIGHT";
-    else disposition = "OVERWEIGHT";
+    const rmLines = visit.lines.filter((l) => l.materialType === "RM");
+    const fgLines = visit.lines.filter((l) => l.materialType === "FG");
+    // FG logic applies only when ALL typed lines are FG and there are no RM lines
+    const isFgInbound = visit.direction === "inbound" && fgLines.length > 0 && rmLines.length === 0;
+    // RM logic applies when ANY line is RM (RM wins for mixed visits)
+    const isRmInbound = visit.direction === "inbound" && rmLines.length > 0;
+    if (isFgInbound) {
+      const v = visit.result.variance;
+      if (Math.abs(v) < 0.000001) disposition = "CLEARED";
+      else disposition = "CLAIMS TO HAULER";
+    } else if (isRmInbound) {
+      const av = visit.result.expected * 0.002;
+      const shortfall = -visit.result.variance; // positive when actual < expected
+      disposition = shortfall > av + 0.000001 ? "CLAIMS TO HAULER" : "CLEARED";
+    } else {
+      if (visit.decision?.outcome === "approved" || visit.result.within) disposition = "CLEARED";
+      else if (visit.result.variance < 0) disposition = "UNDERWEIGHT";
+      else disposition = "OVERWEIGHT";
+    }
   }
   const operatorName = visit.events.at(-1)?.by ?? "";
 
@@ -476,8 +492,8 @@ function generateEntryExitPassHtml(
     const netOfPkgStr = netOfPkg !== null ? fmtKg(netOfPkg) : "";
     const diffVal = r
       ? netOfPkg !== null
-        ? tkt.line.quantity - netOfPkg        // packaging ON: EXPECTED - NET OF PACKAGING
-        : tkt.line.quantity - r.net           // packaging OFF: EXPECTED - NET
+        ? netOfPkg - tkt.line.quantity        // packaging ON: NET OF PACKAGING - EXPECTED
+        : r.net - tkt.line.quantity           // packaging OFF: NET - EXPECTED
       : null;
     const diff = diffVal !== null ? (diffVal >= 0 ? "+" : "") + diffVal.toFixed(2) : "";
     const tableHtml = `
@@ -493,7 +509,7 @@ function generateEntryExitPassHtml(
   </thead>
   <tbody>
     <tr>
-      <td rowspan="5" style="vertical-align:middle;font-weight:bold">${esc(tkt.line.description)}</td>
+      <td rowspan="5" style="vertical-align:middle;font-weight:bold">${esc(tkt.line.description)}${tkt.line.materialType ? `<br><span style="font-size:0.8em;font-weight:normal">${tkt.line.materialType === "RM" ? "Raw Material" : "Finished Goods"}</span>` : ""}</td>
       <td rowspan="5" style="vertical-align:middle;text-align:center">${esc(qty)}</td>
       <td class="wlbl">GROSS</td><td class="num">${gross}</td><td class="ctr">${grossAt}</td>
     </tr>
@@ -565,19 +581,21 @@ export default function TruckQueue({ today }: { today: string }) {
     [importBusy, setImportBusy] = useState(false);
   const importInput = useRef<HTMLInputElement>(null);
 
-  type ManualLine = { item: string; material: string; product: string; quantity: string };
+  type ManualLine = { item: string; material: string; product: string; quantity: string; materialType: "" | "RM" | "FG" };
   type ManualForm = {
     date: string; time: string; docType: "PO" | "STO" | "DO" | "SH" | "RS" | "SO" | "DD";
     document: string; supplier: string; plate: string;
     truckType: string; hauler: string; driver: string; driverId: string;
     helperName: string; helperId: string; contact: string;
+    expectedGrossKg: string;
     lines: ManualLine[];
   };
   const blankManualForm = (): ManualForm => ({
     date: today, time: "08:00", docType: "PO",
     document: "", supplier: "", plate: "", truckType: "", hauler: "",
     driver: "", driverId: "", helperName: "", helperId: "", contact: "",
-    lines: [{ item: "1", material: "", product: "", quantity: "" }],
+    expectedGrossKg: "",
+    lines: [{ item: "1", material: "", product: "", quantity: "", materialType: "" }],
   });
   const [showManualEntry, setShowManualEntry] = useState(false);
   const [manualForm, setManualForm] = useState<ManualForm>(blankManualForm);
@@ -2448,6 +2466,7 @@ export default function TruckQueue({ today }: { today: string }) {
                   <label>Product code{editDraft.direction === "outbound" ? " (optional)" : ""}<input maxLength={80} value={line.material} onChange={(event) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, material: event.target.value } : item) })} /></label>
                   <label>Product{editDraft.direction === "outbound" ? " (optional)" : ""}<input maxLength={150} value={line.description} onChange={(event) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, description: event.target.value } : item) })} /></label>
                   <label>Expected net cargo (kg)<input type="number" min="0.01" max="200000" step="0.01" value={line.quantity} onChange={(event) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, quantity: Number(event.target.value) } : item) })} /></label>
+                  <label>Material type (optional)<Pick value={line.materialType ?? ""} onChange={(value) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, materialType: value ? value as "RM" | "FG" : undefined } : item) })} label={`Product ${index + 1} material type`}><SelectItem value="">— not specified —</SelectItem><SelectItem value="RM">RM – Raw Material</SelectItem><SelectItem value="FG">FG – Finished Goods</SelectItem></Pick></label>
                   <button className="text-button" type="button" disabled={editDraft.lines.length <= 1} onClick={() => setEditDraft({ ...editDraft, lines: editDraft.lines.filter((_, i) => i !== index) })}>Remove product row</button>
                 </div>
               ))}
@@ -2621,6 +2640,7 @@ export default function TruckQueue({ today }: { today: string }) {
             <div className="form-grid" style={{ gridTemplateColumns: queueType === "inbound" ? "1fr 1fr" : "1fr" }}>
               <label>Document number<input placeholder="e.g. 4500012345" value={manualForm.document} onChange={(e) => setMF({ document: e.target.value })} /></label>
               {queueType === "inbound" && <label>Supplier<input placeholder="Supplier name" value={manualForm.supplier} onChange={(e) => setMF({ supplier: e.target.value })} /></label>}
+              {queueType === "inbound" && <label>Expected gross weight (kg) <span style={{ fontWeight: 400, color: "#9ab0a0" }}>{manualForm.docType === "DD" ? "(optional)" : ""}</span><input type="number" min="0.01" max="200000" step="0.01" placeholder="e.g. 32500" value={manualForm.expectedGrossKg} onChange={(e) => setMF({ expectedGrossKg: e.target.value })} /></label>}
             </div>
             {/* Truck */}
             <div className="form-grid" style={{ gridTemplateColumns: "1fr 1fr 1fr" }}>
@@ -2643,7 +2663,7 @@ export default function TruckQueue({ today }: { today: string }) {
               <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:10 }}>
                 <strong style={{ fontSize:".875rem", color:"#3d6045" }}>Product lines</strong>
                 <button className="btn btn-outline" style={{ padding:"5px 10px", fontSize:".8125rem" }}
-                  onClick={() => setManualForm((f) => ({ ...f, lines: [...f.lines, { item: String(f.lines.length + 1), material: "", product: "", quantity: "" }] }))}>
+                  onClick={() => setManualForm((f) => ({ ...f, lines: [...f.lines, { item: String(f.lines.length + 1), material: "", product: "", quantity: "", materialType: "" }] }))}>
                   <Plus size={13} /> Add line
                 </button>
               </div>
@@ -2654,6 +2674,7 @@ export default function TruckQueue({ today }: { today: string }) {
                     <th style={{ textAlign:"left", padding:"6px 8px", color:"#7a9080", fontWeight:500, width:140 }}>Material code</th>
                     <th style={{ textAlign:"left", padding:"6px 8px", color:"#7a9080", fontWeight:500 }}>Product / description</th>
                     <th style={{ textAlign:"right", padding:"6px 8px", color:"#7a9080", fontWeight:500, width:120 }}>Qty (kg)</th>
+                    <th style={{ textAlign:"left", padding:"6px 8px", color:"#7a9080", fontWeight:500, width:90 }}>Mat. type</th>
                     <th style={{ width:32 }} />
                   </tr>
                 </thead>
@@ -2664,6 +2685,7 @@ export default function TruckQueue({ today }: { today: string }) {
                       <td style={{ padding:"4px 6px" }}><input style={{ width:"100%", border:"1px solid #d6dfe1", borderRadius:5, padding:"6px 8px", fontSize:".875rem", color:"#304c53", background:"white" }} placeholder="e.g. RM100001" value={line.material} onChange={(e) => setLine(i, { material: e.target.value })} /></td>
                       <td style={{ padding:"4px 6px" }}><input style={{ width:"100%", border:"1px solid #d6dfe1", borderRadius:5, padding:"6px 8px", fontSize:".875rem", color:"#304c53", background:"white" }} placeholder="Product name" value={line.product} onChange={(e) => setLine(i, { product: e.target.value })} /></td>
                       <td style={{ padding:"4px 6px" }}><input style={{ width:"100%", border:"1px solid #d6dfe1", borderRadius:5, padding:"6px 8px", fontSize:".875rem", color:"#304c53", background:"white", textAlign:"right" }} type="number" min={0} step="0.01" placeholder="0" value={line.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} /></td>
+                      <td style={{ padding:"4px 6px" }}><select style={{ width:"100%", border:"1px solid #d6dfe1", borderRadius:5, padding:"6px 8px", fontSize:".875rem", color:"#304c53", background:"white" }} value={line.materialType} onChange={(e) => setLine(i, { materialType: e.target.value as "" | "RM" | "FG" })}><option value="">—</option><option value="RM">RM</option><option value="FG">FG</option></select></td>
                       <td style={{ padding:"4px 4px" }}>
                         {manualForm.lines.length > 1 && (
                           <button style={{ background:"none", border:"none", cursor:"pointer", color:"#b96a6a", padding:4 }}
@@ -2702,6 +2724,10 @@ export default function TruckQueue({ today }: { today: string }) {
                   product: l.product.trim(),
                   quantity: parseFloat(l.quantity) || 0,
                   unit: "KG" as const,
+                  ...(manualForm.expectedGrossKg && parseFloat(manualForm.expectedGrossKg) > 0
+                    ? { expectedGrossKg: parseFloat(manualForm.expectedGrossKg) }
+                    : {}),
+                  ...(l.materialType ? { materialType: l.materialType as "RM" | "FG" } : {}),
                 }));
               if (!rows.length) return;
               setShowManualEntry(false);

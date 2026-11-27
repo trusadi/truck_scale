@@ -69,6 +69,7 @@ export type VisitLine = {
   description: string;
   quantity: number;
   unit: string;
+  materialType?: "RM" | "FG";
 };
 export type ProductTicket = {
   id: string;
@@ -222,7 +223,8 @@ export const ticket = (v: Visit) =>
   v.ticket == null
     ? "Not checked in"
     : (v.direction === "inbound" ? "I-" : "O-") +
-      String(v.ticket).padStart(3, "0");
+      v.plant + "-" +
+      String(v.ticket).padStart(4, "0");
 export const productTicket = (v: Visit, item: ProductTicket) =>
   ticket(v) + "-" + String(item.sequence).padStart(2, "0");
 export const companyForPlant = (plant: string) =>
@@ -766,6 +768,20 @@ export type Command = {
   invoice?: string;
   quantities?: string[];
 };
+function operationalDatePHT(iso: string): string {
+  // Operational day rolls at 06:00 PHT — arrivals before 06:00 belong to the previous calendar day
+  const phtHour = Number(
+    new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Manila", hour: "numeric", hour12: false }).format(new Date(iso))
+  );
+  const phtDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
+  if (phtHour < 6) {
+    const d = new Date(phtDate + "T00:00:00.000Z");
+    d.setUTCDate(d.getUTCDate() - 1);
+    return d.toISOString().slice(0, 10);
+  }
+  return phtDate;
+}
+
 export function applyCommand(
   state: Operations,
   cmd: Command,
@@ -1048,6 +1064,7 @@ export function applyCommand(
       v.plate = plate;
       v.driver = driver;
       v.carrier = (cmd.carrier ?? "").trim();
+      const opDay = operationalDatePHT(now);
       v.ticket =
         1 +
         Math.max(
@@ -1056,8 +1073,9 @@ export function applyCommand(
             .filter(
               (x) =>
                 x.plant === v.plant &&
-                x.date === v.date &&
-                x.direction === v.direction,
+                x.direction === v.direction &&
+                x.arrivedAt != null &&
+                operationalDatePHT(x.arrivedAt) === opDay,
             )
             .map((x) => x.ticket ?? 0),
         );
@@ -1109,8 +1127,9 @@ export function applyCommand(
       break;
     case "capture": {
       allowed("first_weigh", "second_weigh");
+      const isDdInbound = v.direction === "inbound" && v.lines.some((l) => l.type === "DD");
       if (
-        (v.direction !== "outbound" && (!v.expectedKg || !Number.isFinite(v.expectedKg) || v.expectedKg <= 0)) ||
+        (v.direction !== "outbound" && !isDdInbound && (!v.expectedKg || !Number.isFinite(v.expectedKg) || v.expectedKg <= 0)) ||
         !v.productTickets.length
       )
         throw new Error(
@@ -1159,10 +1178,13 @@ export function applyCommand(
         const previous = v.readings.at(-1)!;
         const gross = v.direction === "inbound" ? previous.kg : r.kg,
           tare = v.direction === "inbound" ? r.kg : previous.kg;
+        const net = Math.round((gross - tare) * 100) / 100;
+        // DD inbound: net weight becomes the expected weight (variance = 0, always within)
+        const effectiveExpected = product.line.type === "DD" && v.direction === "inbound" ? net : product.expectedKg;
         product.result = compareWeight(
           gross,
           tare,
-          product.expectedKg,
+          effectiveExpected,
           resolveTolerance(s, v, product.line.material),
           now,
         );

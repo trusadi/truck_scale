@@ -38,6 +38,7 @@ const rowSchema = z.object({
   quantity: z.number().min(0).max(200000),
   unit: z.literal("KG"),
   expectedGrossKg: z.number().positive().max(200000).optional(),
+  materialType: z.enum(["RM", "FG"]).optional(),
 }).strict();
 const schema = z.object({
   revision: z.number().int().nonnegative(),
@@ -122,6 +123,7 @@ export async function POST(request: Request) {
         description: row.product,
         quantity: row.quantity,
         unit: "KG",
+        ...(row.materialType ? { materialType: row.materialType } : {}),
       }));
       uploadedLines.push(...lines);
       const now = new Date().toISOString();
