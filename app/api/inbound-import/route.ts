@@ -39,6 +39,7 @@ const rowSchema = z.object({
   unit: z.literal("KG"),
   expectedGrossKg: z.number().positive().max(200000).optional(),
   materialType: z.enum(["RM", "FG"]).optional(),
+  expectedBags: z.number().int().positive().max(1000000).optional(),
 }).strict();
 const schema = z.object({
   revision: z.number().int().nonnegative(),
@@ -116,7 +117,7 @@ export async function POST(request: Request) {
       }))
         throw new HttpError(`Delivery ${first.document} already exists (duplicate document/item) at ${site.label ?? input.plant}. No rows were imported.`);
       const lines: VisitLine[] = rows.map((row) => ({
-        type: input.deliveryType === "outbound" ? "DO" : input.deliveryType === "return" ? "RD" : row.type,
+        type: input.deliveryType === "return" ? "RD" : row.type,
         document: row.document,
         item: row.item,
         material: row.material,
@@ -124,6 +125,7 @@ export async function POST(request: Request) {
         quantity: row.quantity,
         unit: "KG",
         ...(row.materialType ? { materialType: row.materialType } : {}),
+        ...(row.expectedBags ? { expectedBags: row.expectedBags } : {}),
       }));
       uploadedLines.push(...lines);
       const now = new Date().toISOString();

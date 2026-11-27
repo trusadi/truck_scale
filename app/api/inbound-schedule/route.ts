@@ -14,6 +14,8 @@ const lineSchema = z.object({
   quantity: z.number().positive().max(200000),
   unit: z.literal("KG"),
   materialType: z.enum(["RM", "FG"]).optional(),
+  expectedBags: z.number().int().positive().max(1000000).optional(),
+  actualBags: z.number().int().nonnegative().max(1000000).optional(),
 }).strict();
 const schema = z.discriminatedUnion("kind", [
   z.object({

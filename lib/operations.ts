@@ -70,6 +70,8 @@ export type VisitLine = {
   quantity: number;
   unit: string;
   materialType?: "RM" | "FG";
+  expectedBags?: number;
+  actualBags?: number;
 };
 export type ProductTicket = {
   id: string;
@@ -1214,6 +1216,9 @@ export function applyCommand(
             ": " +
             v.productTickets[v.activeTicket].line.description;
         } else {
+          // For outbound, gross is the loaded-truck weight on the last product ticket
+          if (v.direction === "outbound" && v.expectedGrossKg && v.expectedGrossKg > 0)
+            v.grossWeightCheck = compareGrossWeight(gross, v.expectedGrossKg, now);
           v.result = aggregateTicketResults(v, now);
           v.stage = v.result.within ? "cleared" : "approval";
           text += v.result.within

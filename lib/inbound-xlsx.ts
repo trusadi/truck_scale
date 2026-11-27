@@ -21,6 +21,7 @@ export type InboundImportRow = {
   unit: "KG";
   expectedGrossKg?: number;
   materialType?: "RM" | "FG";
+  expectedBags?: number;
 };
 
 async function zipEntry(bytes: ArrayBuffer, wanted: string): Promise<string> {
@@ -126,6 +127,7 @@ export async function parseInboundWorkbook(file: File): Promise<InboundImportRow
     product: find("product"), quantity: find("expectednetcargo"), unit: find("uom"),
     expectedGrossKg: find("expectedgrossweight", "grossweight", "expectedgross", "grosskg", "grossweightkg", "expectedgrossweightkg"),
     materialType: find("materialtype", "producttype", "mattype", "rmfg"),
+    expectedBags: find("expectedbags", "expectedbagsqty", "expectedbagqty", "bags", "bagsqty", "bagcount", "expectedbagcount"),
   };
   const required = ["date", "time", "type", "document", "plate", "driver", "item", "material", "product", "quantity", "unit"] as const;
   if (required.some((key) => columns[key] === undefined)) throw new Error("The workbook headers do not match the Truck Scale upload template.");
@@ -169,7 +171,8 @@ export async function parseInboundWorkbook(file: File): Promise<InboundImportRow
       driverId: get(row, columns.driverId), helperName: get(row, columns.helperName), helperId: get(row, columns.helperId),
       contact: get(row, columns.contact), item, material, product, quantity, unit: "KG",
       ...(expectedGrossKg && Number.isFinite(expectedGrossKg) && expectedGrossKg > 0 ? { expectedGrossKg } : {}),
-      ...(materialType ? { materialType } : {}) });
+      ...(materialType ? { materialType } : {}),
+      ...(() => { const rawBags = get(row, columns.expectedBags); const b = rawBags ? Math.round(Number(rawBags.replace(/,/g, ""))) : NaN; return Number.isFinite(b) && b > 0 ? { expectedBags: b } : {}; })() });
     if (result.length > 500) throw new Error("A single upload can contain up to 500 product rows.");
   }
   if (!result.length) throw new Error("The workbook contains no delivery rows.");

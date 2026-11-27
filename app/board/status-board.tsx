@@ -37,6 +37,7 @@ function Row({ visit }: { visit: BoardVisit }) {
     ? `Product ${visit.productProgress.current}/${visit.productProgress.total}` : "";
   return (
     <div className={`flight-row board-${visit.stage}`}>
+      <div className="flight-date mono">{visit.date}</div>
       <div className="flight-time mono">{visit.scheduledTime}</div>
       <div className="flight-ticket mono">{visit.queueTicket}</div>
       <div className="flight-truck">
@@ -55,7 +56,7 @@ function Section({ title, visits, empty }: { title: string; visits: BoardVisit[]
     <section className="flight-section">
       <header><h2>{title}</h2><span>{visits.length} truck{visits.length === 1 ? "" : "s"}</span></header>
       <div className="flight-columns" aria-hidden="true">
-        <span>TIME</span><span>QUEUE</span><span>TRUCK</span><span>PRODUCT</span><span>STATUS / INSTRUCTION</span><span>UPDATED</span>
+        <span>DATE</span><span>TIME</span><span>QUEUE</span><span>TRUCK</span><span>PRODUCT</span><span>STATUS / INSTRUCTION</span><span>UPDATED</span>
       </div>
       {visits.length ? visits.map((visit) => <Row key={visit.id} visit={visit} />) : <div className="flight-empty">{empty}</div>}
     </section>
