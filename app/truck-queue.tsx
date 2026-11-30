@@ -613,6 +613,9 @@ export default function TruckQueue({ today }: { today: string }) {
     [editBusy, setEditBusy] = useState(false);
   const [printDraft, setPrintDraft] = useState<PrintDraft | null>(null);
   const [printSaving, setPrintSaving] = useState(false);
+  const [weighBags, setWeighBags] = useState<string[]>([]);
+  const [weighPkgWeights, setWeighPkgWeights] = useState<string[]>([]);
+  const [weighPrintSaving, setWeighPrintSaving] = useState(false);
   const [plant, setPlant] = useState(""),
     [date, setDate] = useState(today),
     [direction, setDirection] = useState<Direction>("inbound"),
@@ -721,6 +724,11 @@ export default function TruckQueue({ today }: { today: string }) {
     if (view === "settings" && !state.actor.isAdmin) setView("queue");
     if (view === "approvals" && state.actor.role === "operator") setView("queue");
   }, [state, view]);
+  useEffect(() => {
+    if (!weighing) return;
+    setWeighBags(weighing.lines.map((_, i) => weighing.printDefaults?.quantities[i] ?? ""));
+    setWeighPkgWeights(weighing.lines.map((_, i) => weighing.printDefaults?.packagingWeights?.[i] ?? ""));
+  }, [weighing?.id]);
 
   // Poll scale readings while "Connected weighbridge" is selected
   useEffect(() => {
@@ -1621,6 +1629,75 @@ export default function TruckQueue({ today }: { today: string }) {
                             </section>
                           )}
                           <ProductTicketList visit={weighing} />
+                          {weighing.lines.length > 0 && (
+                            <section className="capture-panel">
+                              <div className="scale-display">
+                                <div>
+                                  <span className="eyebrow">BAGS &amp; PACKAGING</span>
+                                  <h3>Number of bags and packaging weight</h3>
+                                </div>
+                              </div>
+                              <div className="form-grid">
+                                <strong style={{ gridColumn: "1/-1", fontSize: ".8rem", color: "#7a9080", fontWeight: 600, marginBottom: -4 }}>Number of bags / sacks per product</strong>
+                                {weighing.lines.map((line, i) => (
+                                  <label key={line.document + "|" + line.item}>
+                                    {line.description || line.material || `Line ${i + 1}`}
+                                    <input
+                                      maxLength={20}
+                                      placeholder="e.g. 100"
+                                      value={weighBags[i] ?? ""}
+                                      onChange={e => { const q = [...weighBags]; q[i] = e.target.value; setWeighBags(q); }}
+                                    />
+                                  </label>
+                                ))}
+                                <strong style={{ gridColumn: "1/-1", fontSize: ".8rem", color: "#7a9080", fontWeight: 600, marginBottom: -4, marginTop: 4 }}>Packaging weight override (kg/unit)</strong>
+                                {weighing.lines.map((line, i) => {
+                                  const catalogKg = state?.materialCatalog?.find(m => m.code.toUpperCase() === line.material.toUpperCase())?.packagingWeight;
+                                  return (
+                                    <label key={line.document + "|" + line.item + "|pkg"}>
+                                      {line.description || line.material || `Line ${i + 1}`}
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        step="0.01"
+                                        placeholder={catalogKg !== undefined ? `Catalogue: ${catalogKg} kg/unit` : "No catalogue value"}
+                                        value={weighPkgWeights[i] ?? ""}
+                                        onChange={e => { const w = [...weighPkgWeights]; w[i] = e.target.value; setWeighPkgWeights(w); }}
+                                      />
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                              <button
+                                className="btn btn-outline"
+                                disabled={weighPrintSaving}
+                                onClick={async () => {
+                                  if (!state) return;
+                                  setWeighPrintSaving(true);
+                                  try {
+                                    await fetch("/api/operations", {
+                                      method: "POST",
+                                      headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({
+                                        revision: state.revision,
+                                        kind: "save_print_draft",
+                                        id: weighing.id,
+                                        drNo: weighing.printDefaults?.drNo ?? "",
+                                        invoice: weighing.printDefaults?.invoice ?? "",
+                                        quantities: weighBags,
+                                        packagingWeights: weighPkgWeights,
+                                      }),
+                                    });
+                                    await refresh();
+                                  } finally {
+                                    setWeighPrintSaving(false);
+                                  }
+                                }}
+                              >
+                                {weighPrintSaving ? "Saving…" : "Save bags & packaging"}
+                              </button>
+                            </section>
+                          )}
                           {["first_weigh", "second_weigh"].includes(
                             weighing.stage,
                           ) && (
@@ -2525,49 +2602,6 @@ export default function TruckQueue({ today }: { today: string }) {
                 <div className="form-grid">
                   <label>DR No. <input maxLength={30} value={printDraft.drNo} placeholder="e.g. 13449" onChange={e => setPrintDraft({ ...printDraft, drNo: e.target.value })} /></label>
                   <label>Invoice No. <input maxLength={50} value={printDraft.invoice} onChange={e => setPrintDraft({ ...printDraft, invoice: e.target.value })} /></label>
-                </div>
-                <h3>Quantities</h3>
-                <p className="small-description">Number of bags, sacks, or units per product.</p>
-                <div className="form-grid">
-                  {pv.lines.map((line, i) => (
-                    <label key={line.document + "|" + line.item}>
-                      {line.description}
-                      <input
-                        maxLength={20}
-                        value={printDraft.quantities[i] ?? ""}
-                        onChange={e => {
-                          const q = [...printDraft.quantities];
-                          q[i] = e.target.value;
-                          setPrintDraft({ ...printDraft, quantities: q });
-                        }}
-                      />
-                    </label>
-                  ))}
-                </div>
-                <h3>Packaging weight override</h3>
-                <p className="small-description">Kg per unit. Leave blank to use the value from the material catalogue.</p>
-                <div className="form-grid">
-                  {pv.lines.map((line, i) => {
-                    const catalogKg = state?.materialCatalog?.find((m) => m.code.toUpperCase() === line.material.toUpperCase())?.packagingWeight;
-                    return (
-                      <label key={line.document + "|" + line.item + "|pkg"}>
-                        {line.description || line.material || `Line ${i + 1}`}
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          maxLength={10}
-                          placeholder={catalogKg !== undefined ? `Catalogue: ${catalogKg} kg/unit` : "No catalogue value"}
-                          value={printDraft.packagingWeights?.[i] ?? ""}
-                          onChange={e => {
-                            const w = [...(printDraft.packagingWeights ?? pv.lines.map(() => ""))];
-                            w[i] = e.target.value;
-                            setPrintDraft({ ...printDraft, packagingWeights: w });
-                          }}
-                        />
-                      </label>
-                    );
-                  })}
                 </div>
                 <div className="form-actions">
                   <button className="btn btn-outline" onClick={() => setPrintDraft(null)}>Cancel</button>
