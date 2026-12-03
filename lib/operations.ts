@@ -769,6 +769,7 @@ export type Command = {
   drNo?: string;
   invoice?: string;
   quantities?: string[];
+  packagingWeights?: string[];
 };
 function operationalDatePHT(iso: string): string {
   // Operational day rolls at 06:00 PHT — arrivals before 06:00 belong to the previous calendar day

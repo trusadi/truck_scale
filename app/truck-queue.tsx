@@ -588,7 +588,7 @@ export default function TruckQueue({ today }: { today: string }) {
 
   type ManualLine = { item: string; material: string; product: string; quantity: string; materialType: "" | "RM" | "FG"; expectedBags: string };
   type ManualForm = {
-    date: string; time: string; docType: "PO" | "STO" | "DO" | "SH" | "RS" | "SO" | "DD";
+    date: string; time: string; docType: "PO" | "STO" | "DO" | "RD" | "SH" | "RS" | "SO" | "DD";
     document: string; supplier: string; plate: string;
     truckType: string; hauler: string; driver: string; driverId: string;
     helperName: string; helperId: string; contact: string;
@@ -1633,27 +1633,28 @@ export default function TruckQueue({ today }: { today: string }) {
                               <div className="scale-display">
                                 <div>
                                   <span className="eyebrow">BAGS &amp; PACKAGING</span>
-                                  <h3>Number of bags and packaging weight</h3>
+                                  <h3>Actual bags and packaging weight</h3>
                                 </div>
                               </div>
                               <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                                {weighing.direction === "inbound" && weighing.lines.some(l => l.materialType === "FG") && (
-                                  <>
-                                    <strong style={{ fontSize: ".8rem", color: "#7a9080", fontWeight: 600, marginBottom: 2 }}>Number of bags / sacks per product (FG)</strong>
-                                    {weighing.lines.map((line, i) => line.materialType !== "FG" ? null : (
-                                      <div key={line.document + "|" + line.item} style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                                        <span style={{ flex: 1, fontSize: ".9rem", color: "#304c53" }}>{line.description || line.material || `Line ${i + 1}`}</span>
-                                        <input
-                                          style={{ width: 130, textAlign: "right", border: "1px solid #d6dfe1", borderRadius: 5, padding: "6px 10px", fontSize: ".9rem", color: "#304c53", background: "white" }}
-                                          maxLength={20}
-                                          placeholder="e.g. 100"
-                                          value={weighBags[i] ?? ""}
-                                          onChange={e => { const q = [...weighBags]; q[i] = e.target.value; setWeighBags(q); }}
-                                        />
-                                      </div>
-                                    ))}
-                                  </>
-                                )}
+                                <strong style={{ fontSize: ".8rem", color: "#7a9080", fontWeight: 600, marginBottom: 2 }}>Actual bags / sacks received per product</strong>
+                                {weighing.lines.map((line, i) => (
+                                  <div key={line.document + "|" + line.item} style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                                    <span style={{ flex: 1, fontSize: ".9rem", color: "#304c53" }}>{line.description || line.material || `Line ${i + 1}`}</span>
+                                    {line.expectedBags != null && (
+                                      <span style={{ fontSize: ".8rem", color: "#7a9080", whiteSpace: "nowrap" }}>
+                                        Exp: <strong style={{ color: "#304c53" }}>{line.expectedBags.toLocaleString()}</strong>
+                                      </span>
+                                    )}
+                                    <input
+                                      style={{ width: 110, textAlign: "right", border: "1px solid #d6dfe1", borderRadius: 5, padding: "6px 10px", fontSize: ".9rem", color: "#304c53", background: "white" }}
+                                      maxLength={20}
+                                      placeholder="Actual"
+                                      value={weighBags[i] ?? ""}
+                                      onChange={e => { const q = [...weighBags]; q[i] = e.target.value; setWeighBags(q); }}
+                                    />
+                                  </div>
+                                ))}
                                 <strong style={{ fontSize: ".8rem", color: "#7a9080", fontWeight: 600, marginTop: 8, marginBottom: 2 }}>Packaging weight override (kg/unit)</strong>
                                 {weighing.lines.map((line, i) => {
                                   const catalogKg = state?.materialCatalog?.find(m => m.code.toUpperCase() === line.material.toUpperCase())?.packagingWeight;
@@ -2556,12 +2557,8 @@ export default function TruckQueue({ today }: { today: string }) {
                   <label>Product{editDraft.direction === "outbound" ? " (optional)" : ""}<input maxLength={150} value={line.description} onChange={(event) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, description: event.target.value } : item) })} /></label>
                   <label>Expected net cargo (kg)<input type="number" min="0.01" max="200000" step="0.01" value={line.quantity} onChange={(event) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, quantity: Number(event.target.value) } : item) })} /></label>
                   <label>Material type (optional)<Pick value={line.materialType ?? ""} onChange={(value) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, materialType: value ? value as "RM" | "FG" : undefined } : item) })} label={`Product ${index + 1} material type`}><SelectItem value="">— not specified —</SelectItem><SelectItem value="RM">RM – Raw Material</SelectItem><SelectItem value="FG">FG – Finished Goods</SelectItem></Pick></label>
-                  {editDraft.direction === "inbound" && line.materialType === "FG" && (
-                    <label>Expected bags qty (optional)<input type="number" min="1" step="1" placeholder="e.g. 100" value={line.expectedBags ?? ""} onChange={(event) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, expectedBags: event.target.value ? Math.round(Number(event.target.value)) || undefined : undefined } : item) })} /></label>
-                  )}
-                  {editDraft.direction === "inbound" && line.materialType === "FG" && (
-                    <label>Actual bags received (optional)<input type="number" min="0" step="1" placeholder="e.g. 100" value={line.actualBags ?? ""} onChange={(event) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, actualBags: event.target.value ? Math.round(Number(event.target.value)) || undefined : undefined } : item) })} /></label>
-                  )}
+                  <label>Expected bags qty (optional)<input type="number" min="1" step="1" placeholder="e.g. 100" value={line.expectedBags ?? ""} onChange={(event) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, expectedBags: event.target.value ? Math.round(Number(event.target.value)) || undefined : undefined } : item) })} /></label>
+                  <label>Actual bags received (optional)<input type="number" min="0" step="1" placeholder="e.g. 100" value={line.actualBags ?? ""} onChange={(event) => setEditDraft({ ...editDraft, lines: editDraft.lines.map((item, i) => i === index ? { ...item, actualBags: event.target.value ? Math.round(Number(event.target.value)) || undefined : undefined } : item) })} /></label>
                   <button className="text-button" type="button" disabled={editDraft.lines.length <= 1} onClick={() => setEditDraft({ ...editDraft, lines: editDraft.lines.filter((_, i) => i !== index) })}>Remove product row</button>
                 </div>
               ))}
@@ -2727,7 +2724,7 @@ export default function TruckQueue({ today }: { today: string }) {
                     <th style={{ textAlign:"left", padding:"6px 8px", color:"#7a9080", fontWeight:500 }}>Product / description</th>
                     <th style={{ textAlign:"right", padding:"6px 8px", color:"#7a9080", fontWeight:500, width:120 }}>Qty (kg)</th>
                     <th style={{ textAlign:"left", padding:"6px 8px", color:"#7a9080", fontWeight:500, width:90 }}>Mat. type</th>
-                    {queueType === "inbound" && <th style={{ textAlign:"right", padding:"6px 8px", color:"#7a9080", fontWeight:500, width:90 }}>Exp. bags</th>}
+                    <th style={{ textAlign:"right", padding:"6px 8px", color:"#7a9080", fontWeight:500, width:90 }}>Exp. bags</th>
                     <th style={{ width:32 }} />
                   </tr>
                 </thead>
@@ -2739,9 +2736,7 @@ export default function TruckQueue({ today }: { today: string }) {
                       <td style={{ padding:"4px 6px" }}><input style={{ width:"100%", border:"1px solid #d6dfe1", borderRadius:5, padding:"6px 8px", fontSize:".875rem", color:"#304c53", background:"white" }} placeholder="Product name" value={line.product} onChange={(e) => setLine(i, { product: e.target.value })} /></td>
                       <td style={{ padding:"4px 6px" }}><input style={{ width:"100%", border:"1px solid #d6dfe1", borderRadius:5, padding:"6px 8px", fontSize:".875rem", color:"#304c53", background:"white", textAlign:"right" }} type="number" min={0} step="0.01" placeholder="0" value={line.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} /></td>
                       <td style={{ padding:"4px 6px" }}><select style={{ width:"100%", border:"1px solid #d6dfe1", borderRadius:5, padding:"6px 8px", fontSize:".875rem", color:"#304c53", background:"white" }} value={line.materialType} onChange={(e) => setLine(i, { materialType: e.target.value as "" | "RM" | "FG" })}><option value="">—</option><option value="RM">RM</option><option value="FG">FG</option></select></td>
-                      {queueType === "inbound" && (
-                        <td style={{ padding:"4px 6px" }}>{line.materialType === "FG" ? <input style={{ width:"100%", border:"1px solid #d6dfe1", borderRadius:5, padding:"6px 8px", fontSize:".875rem", color:"#304c53", background:"white", textAlign:"right" }} type="number" min={1} step="1" placeholder="0" value={line.expectedBags} onChange={(e) => setLine(i, { expectedBags: e.target.value })} /> : <span style={{ display:"block", textAlign:"right", color:"#b0bec0", fontSize:".8rem", padding:"6px 8px" }}>FG only</span>}</td>
-                      )}
+                      <td style={{ padding:"4px 6px" }}><input style={{ width:"100%", border:"1px solid #d6dfe1", borderRadius:5, padding:"6px 8px", fontSize:".875rem", color:"#304c53", background:"white", textAlign:"right" }} type="number" min={1} step="1" placeholder="0" value={line.expectedBags} onChange={(e) => setLine(i, { expectedBags: e.target.value })} /></td>
                       <td style={{ padding:"4px 4px" }}>
                         {manualForm.lines.length > 1 && (
                           <button style={{ background:"none", border:"none", cursor:"pointer", color:"#b96a6a", padding:4 }}
