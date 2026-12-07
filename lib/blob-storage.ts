@@ -20,9 +20,10 @@ export type JsonStore = {
 };
 
 let db: Database.Database | null = null;
-function database(): Database.Database {
+export const databasePath = () => resolve(process.env.DATABASE_PATH || "data/app.db");
+export function database(): Database.Database {
   if (db) return db;
-  const path = resolve(process.env.DATABASE_PATH || "data/app.db");
+  const path = databasePath();
   mkdirSync(dirname(path), { recursive: true });
   db = new Database(path);
   db.pragma("journal_mode = WAL");

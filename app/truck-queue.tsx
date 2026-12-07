@@ -105,6 +105,7 @@ import {
 import type { PlantScope, PublicUserRecord } from "@/lib/auth";
 
 type Workspace = Operations & {
+  configRevision: number;
   actor: Actor;
   capabilities: {
     emailConfigured: boolean;
@@ -757,10 +758,16 @@ export default function TruckQueue({ today }: { today: string }) {
     setBusy(true);
     busyRef.current = true;
     try {
+      const target = state.visits.find((v) => v.id === input.id);
       const res = await fetch("/api/operations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ revision: state.revision, ...input }),
+        body: JSON.stringify({
+          revision: state.revision,
+          configRevision: state.configRevision,
+          version: target?.version,
+          ...input,
+        }),
       });
       if (res.status === 401) {
         window.location.href = "/login";
@@ -1685,7 +1692,7 @@ export default function TruckQueue({ today }: { today: string }) {
                                       method: "POST",
                                       headers: { "Content-Type": "application/json" },
                                       body: JSON.stringify({
-                                        revision: state.revision,
+                                        version: weighing.version,
                                         kind: "save_print_draft",
                                         id: weighing.id,
                                         drNo: weighing.printDefaults?.drNo ?? "",
@@ -2419,7 +2426,7 @@ export default function TruckQueue({ today }: { today: string }) {
                         const response = await fetch("/api/inbound-schedule", {
                           method: "POST",
                           headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ kind: "delete", id: selected.id, revision: state.revision }),
+                          body: JSON.stringify({ kind: "delete", id: selected.id, version: selected.version }),
                         });
                         const result = await response.json();
                         if (!response.ok) throw new Error(result.error || "Unable to remove the delivery.");
@@ -2574,7 +2581,7 @@ export default function TruckQueue({ today }: { today: string }) {
                     const response = await fetch("/api/inbound-schedule", {
                       method: "POST",
                       headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ kind: "edit", revision: state.revision, ...editPayload }),
+                      body: JSON.stringify({ kind: "edit", version: state.visits.find((v) => v.id === editDraft.id)?.version, ...editPayload }),
                     });
                     const result = await response.json();
                     if (!response.ok) throw new Error(result.error || "Unable to update the delivery.");
@@ -2622,7 +2629,7 @@ export default function TruckQueue({ today }: { today: string }) {
                           method: "POST",
                           headers: { "Content-Type": "application/json" },
                           body: JSON.stringify({
-                            revision: state.revision,
+                            version: pv.version,
                             kind: "save_print_draft",
                             id: printDraft.visitId,
                             drNo: printDraft.drNo,
@@ -2824,7 +2831,7 @@ export default function TruckQueue({ today }: { today: string }) {
                 const response = await fetch("/api/inbound-import", {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ revision: state.revision, plant, deliveryType: queueType, rows: importRows }),
+                  body: JSON.stringify({ plant, deliveryType: queueType, rows: importRows }),
                 });
                 const result = await response.json();
                 if (!response.ok) throw new Error(result.error || "Unable to import the schedule.");
@@ -3247,7 +3254,7 @@ function SettingsPanel({
       processFor(state, { company, direction }),
   );
   const [emailEnabled, setEmailEnabled] = useState(state.emailEnabled),
-    [draftRevision, setDraftRevision] = useState(state.revision);
+    [draftRevision, setDraftRevision] = useState(state.configRevision);
   const [dirty, setDirty] = useState(false);
   const settingsSnapshot = JSON.stringify({
     rule: state.rules[selectorKey],
@@ -3258,8 +3265,8 @@ function SettingsPanel({
   useEffect(() => {
     if (!dirty) baseSettings.current = settingsSnapshot;
     else if (baseSettings.current === settingsSnapshot)
-      setDraftRevision(state.revision);
-  }, [dirty, settingsSnapshot, state.revision]);
+      setDraftRevision(state.configRevision);
+  }, [dirty, settingsSnapshot, state.configRevision]);
   function loadDraft() {
     setRule(selectedRule());
     setProcess(
@@ -3269,7 +3276,7 @@ function SettingsPanel({
       ),
     );
     setEmailEnabled(state.emailEnabled);
-    setDraftRevision(state.revision);
+    setDraftRevision(state.configRevision);
     setDirty(false);
   }
   const selection = [company, configPlant, level, material, direction].join(":");
@@ -3285,7 +3292,7 @@ function SettingsPanel({
         ),
       );
       setEmailEnabled(state.emailEnabled);
-      setDraftRevision(state.revision);
+      setDraftRevision(state.configRevision);
       setDirty(false);
     } else if (!dirty) {
       setRule(selectedRule());
@@ -3296,7 +3303,7 @@ function SettingsPanel({
         ),
       );
       setEmailEnabled(state.emailEnabled);
-      setDraftRevision(state.revision);
+      setDraftRevision(state.configRevision);
     }
   }, [selection, state, dirty]);
   const companyPlants = state.sites.filter((item) => item.company === company);
@@ -3668,7 +3675,7 @@ function SettingsPanel({
                 await run(
                   {
                     kind: "settings",
-                    revision: draftRevision,
+                    configRevision: draftRevision,
                     company,
                     level,
                     ...(level === "company" ? {} : { plant: configPlant }),

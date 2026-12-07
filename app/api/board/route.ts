@@ -1,10 +1,10 @@
-import { loadState } from "@/lib/operations-server";
+import { boardState, opsDb } from "@/lib/operations-store";
 import { currentProcessStep, processFor, ticket, type Visit } from "@/lib/operations";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function statusText(state: Awaited<ReturnType<typeof loadState>>, visit: Visit) {
+function statusText(state: ReturnType<typeof boardState>, visit: Visit) {
   const progress = `${Math.min(visit.activeTicket + 1, visit.productTickets.length)} of ${visit.productTickets.length}`;
   const process = processFor(state, visit);
   const configured = process.steps.find(
@@ -27,7 +27,7 @@ function statusText(state: Awaited<ReturnType<typeof loadState>>, visit: Visit) 
 }
 
 export async function GET() {
-  const state = await loadState();
+  const state = boardState(await opsDb());
   return Response.json(
     {
       revision: state.revision,

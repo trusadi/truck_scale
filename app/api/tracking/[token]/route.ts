@@ -1,5 +1,5 @@
 import { driverView } from "@/lib/operations";
-import { loadState } from "@/lib/operations-server";
+import { opsDb, trackingState } from "@/lib/operations-store";
 export const dynamic = "force-dynamic";
 export async function GET(
   _request: Request,
@@ -20,7 +20,8 @@ export async function GET(
       { status: 404, headers },
     );
   try {
-    const result = driverView(await loadState(false), token);
+    const state = trackingState(await opsDb(), token);
+    const result = state && driverView(state, token);
     return result
       ? Response.json(result, { headers })
       : Response.json(

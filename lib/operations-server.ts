@@ -1,25 +1,29 @@
-import { appStore, initializeRecord, replaceRevision } from "./blob-storage";
 import { HttpError } from "./http-error";
 export { HttpError } from "./http-error";
 import {
-  applyCommand,
-  canApprove,
   canOperate,
-  createOperations,
   expectedWeightForLine,
-  matchScope,
-  normalizeOperations,
   type Actor,
   type Command,
-  type Operations,
   type Reading,
   type Visit,
 } from "./operations";
+import {
+  applyAndSave,
+  getNotification,
+  getVisit,
+  loadConfig,
+  opsDb,
+  recordChange,
+  updateNotification,
+  viewFor,
+  writeTransaction,
+  type Versions,
+} from "./operations-store";
 import { loadUsers, readCookie, verifySessionCookie, SESSION_COOKIE_NAME } from "./auth-server";
 import { mailerConfigured, sendMail } from "./mailer";
 import { issueEmailApprovalLinks } from "./email-approval";
 
-const SEED_OWNER = "system@smf.local";
 export async function identity(request: Request): Promise<Actor> {
   const session = await verifySessionCookie(readCookie(request, SESSION_COOKIE_NAME));
   if (!session) throw new HttpError("Please sign in to continue.", 401);
@@ -69,74 +73,31 @@ export const capabilities = async () => ({
   sapConnected: false,
   externalDriverAccess: true,
 });
-function todayPHT() {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Manila",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
+export async function operatorView(actor: Actor) {
+  return { ...viewFor(await opsDb(), actor), actor, capabilities: await capabilities() };
 }
-export async function loadState(initialize = true): Promise<Operations> {
-  const store = appStore();
-  if (initialize)
-    await initializeRecord(store, "operations", () =>
-      createOperations(todayPHT(), SEED_OWNER),
-    );
-  const record = await store.getWithMetadata("operations", { type: "json" });
-  if (!record)
-    throw new HttpError("The service is not yet available.", 404);
-  const original = record.data as Operations;
-  const state = normalizeOperations(original);
-  if ((original.schemaVersion ?? 0) < state.schemaVersion) {
-    try {
-      await replaceRevision(store, "operations", state, original.revision);
-    } catch (error) {
-      if (!(error instanceof HttpError) || error.status !== 409) throw error;
-      const latest = await store.getWithMetadata("operations", { type: "json" });
-      if (!latest) throw error;
-      return normalizeOperations(latest.data as Operations);
-    }
-  }
-  return state;
-}
-export function requireViewer(_state: Operations, _actor: Actor) {
-  /* Reserved: identity() already requires a valid session. */
-}
-export async function operatorView(state: Operations, actor: Actor) {
-  const visits = actor.isAdmin
-    ? state.visits
-    : state.visits.filter((v) => matchScope(actor, v));
-  return { ...state, visits, actor, capabilities: await capabilities() };
-}
-export async function saveState(next: Operations, expectedRevision: number) {
-  await replaceRevision(appStore(), "operations", next, expectedRevision);
+export async function visitFor(id: string) {
+  return getVisit(await opsDb(), id);
 }
 export async function sendNotification(
   id: string,
-  revision: number,
   actor?: Actor,
   origin = "",
   notifyRecipient?: string,
   notifyRemarks?: string,
 ) {
-  const state = await loadState();
-  const notification = state.notifications.find((item) => item.id === id);
+  const db = await opsDb();
+  const notification = getNotification(db, id);
   if (!notification) throw new HttpError("Notification was not found.", 404);
-  const visit = state.visits.find((item) => item.id === notification.visitId);
+  const visit = getVisit(db, notification.visitId);
   if (!visit || (actor && !canOperate(actor, visit)))
     throw new HttpError("This action is unavailable.", 403);
   if (!notification.to.length)
     throw new HttpError("No supervisor is configured for this site and direction.", 503);
-  if (!state.emailEnabled || !(await mailerConfigured()))
+  if (!loadConfig(db).config.emailEnabled || !(await mailerConfigured()))
     throw new HttpError(
       "Email sending is not turned on. Configure and enable it in Settings.",
       503,
-    );
-  if (state.revision !== revision)
-    throw new HttpError(
-      "Another user made a change. Refresh and retry; your input has been kept.",
-      409,
     );
   const recipients = notifyRecipient
     ? notification.to.filter((r) => r.toLowerCase() === notifyRecipient.toLowerCase())
@@ -217,11 +178,11 @@ export async function sendNotification(
 </body></html>`;
     await sendMail({ to: recipient, subject: notification.subject, text, html });
   }
-  const next = structuredClone(state);
-  const target = next.notifications.find((item) => item.id === id)!;
-  target.status = "sent";
-  target.sentAt = new Date().toISOString();
-  await saveState(next, revision);
+  writeTransaction(db, () => {
+    const latest = getNotification(db, id)!;
+    updateNotification(db, { ...latest, status: "sent", sentAt: new Date().toISOString() });
+    recordChange(db);
+  });
 }
 export async function getReading(
   v: Visit,
@@ -262,32 +223,10 @@ export async function getReading(
   }
   throw new HttpError("Select a weight capture method.");
 }
-export async function mutate(command: Command, actor: Actor, revision: number) {
-  const state = await loadState();
-  requireViewer(state, actor);
-  if (revision !== state.revision)
-    throw new HttpError(
-      "Another user made a change. Refresh and retry; your input has been kept.",
-      409,
-    );
-  let next: Operations;
-  try {
-    next = applyCommand(
-      state,
-      command,
-      actor,
-      new Date().toISOString(),
-      await mailerConfigured(),
-    );
-  } catch (error) {
-    throw new HttpError(
-      error instanceof Error
-        ? error.message
-        : "The operation could not be completed.",
-    );
-  }
-  await saveState(next, revision);
-  return await operatorView(await loadState(), actor);
+export async function mutate(command: Command, actor: Actor, versions: Versions) {
+  const emailConfigured = await mailerConfigured();
+  applyAndSave(await opsDb(), command, actor, new Date().toISOString(), emailConfigured, versions);
+  return await operatorView(actor);
 }
 export function apiError(error: unknown) {
   if (!(error instanceof HttpError))

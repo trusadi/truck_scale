@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { checkApiKey, getAllScaleReadings, isStale, saveScaleReading } from "@/lib/scale-bridge";
-import { apiError, identity, requireViewer, loadState } from "@/lib/operations-server";
+import { apiError, identity } from "@/lib/operations-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -9,8 +9,6 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
     const actor = await identity(request);
-    const state = await loadState();
-    requireViewer(state, actor);
     const readings = await getAllScaleReadings();
     // ?plant= lets the UI narrow readings to the visit's plant (useful for admins)
     const queryPlant = new URL(request.url).searchParams.get("plant")?.toUpperCase() ?? "";

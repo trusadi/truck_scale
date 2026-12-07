@@ -139,6 +139,7 @@ export type Visit = {
   tokenExpires: string;
   events: Event[];
   printDefaults?: { drNo: string; invoice: string; quantities: string[]; packagingWeights?: string[] };
+  version?: number;
 };
 export type Supervisor = {
   email: string;
@@ -771,7 +772,7 @@ export type Command = {
   quantities?: string[];
   packagingWeights?: string[];
 };
-function operationalDatePHT(iso: string): string {
+export function operationalDatePHT(iso: string): string {
   // Operational day rolls at 06:00 PHT — arrivals before 06:00 belong to the previous calendar day
   const phtHour = Number(
     new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Manila", hour: "numeric", hour12: false }).format(new Date(iso))

@@ -6,20 +6,17 @@ import {
   getReading,
   HttpError,
   identity,
-  loadState,
   mutate,
   operatorView,
-  requireViewer,
   sendNotification,
+  visitFor,
 } from "@/lib/operations-server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
-    const actor = await identity(request),
-      state = await loadState();
-    requireViewer(state, actor);
-    return Response.json(await operatorView(state, actor), {
+    const actor = await identity(request);
+    return Response.json(await operatorView(actor), {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (e) {
@@ -28,7 +25,9 @@ export async function GET(request: Request) {
 }
 const schema = z
   .object({
-    revision: z.number().int().nonnegative(),
+    revision: z.number().int().nonnegative().optional(),
+    version: z.number().int().nonnegative().optional(),
+    configRevision: z.number().int().nonnegative().optional(),
     kind: z.enum([
       "checkin",
       "call",
@@ -135,21 +134,21 @@ export async function POST(request: Request) {
       const proto = request.headers.get("x-forwarded-proto")?.split(",")[0].trim() ?? new URL(request.url).protocol.replace(":", "");
       const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? new URL(request.url).host;
       const publicOrigin = `${proto}://${host}`;
-      await sendNotification(body.id ?? "", body.revision, actor, publicOrigin, body.notifyRecipient, body.notifyRemarks);
-      return Response.json(await operatorView(await loadState(), actor), {
+      await sendNotification(body.id ?? "", actor, publicOrigin, body.notifyRecipient, body.notifyRemarks);
+      return Response.json(await operatorView(actor), {
         headers: { "Cache-Control": "no-store" },
       });
     }
-    const cmd: Command = { ...body };
+    const { revision: _revision, version, configRevision, ...fields } = body;
+    const cmd: Command = fields;
     if (body.kind === "capture") {
-      const state = await loadState(),
-        v = state.visits.find((v) => v.id === body.id);
+      const v = await visitFor(body.id ?? "");
       if (!v || !canOperate(actor, v))
         throw new HttpError(
           "You are not authorized to weigh this delivery.",
           403,
         );
-      if (state.revision !== body.revision)
+      if (version != null && v.version !== version)
         throw new HttpError(
           "The delivery was updated. Refresh and retry.",
           409,
@@ -158,7 +157,7 @@ export async function POST(request: Request) {
         throw new HttpError("This truck is not ready for weight capture.");
       cmd.reading = await getReading(v, body, actor);
     }
-    return Response.json(await mutate(cmd, actor, body.revision), {
+    return Response.json(await mutate(cmd, actor, { version, configRevision }), {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (e) {

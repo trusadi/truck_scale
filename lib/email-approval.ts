@@ -1,8 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import { appStore } from "./blob-storage";
-import { canApprove, expectedWeightForLine, type Actor, type Operations, type Visit } from "./operations";
+import { canApprove, expectedWeightForLine, type Actor, type Supervisor, type Visit } from "./operations";
 import { HttpError } from "./http-error";
-import { loadState, mutate } from "./operations-server";
+import { mutate } from "./operations-server";
+import { getVisit, loadConfig, opsDb } from "./operations-store";
 
 type Decision = "approve" | "reject";
 type LinkRecord = { visitId: string; recipient: string; action: Decision; expiresAt: string; usedAt?: string };
@@ -22,8 +23,8 @@ async function issue(visitId: string, recipient: string, action: Decision) {
   return token;
 }
 
-function actorFor(state: Operations, record: LinkRecord, visit: Visit): Actor {
-  const supervisor = state.supervisors.find((item) => item.email.toLowerCase() === record.recipient.toLowerCase());
+function actorFor(supervisors: Supervisor[], record: LinkRecord, visit: Visit): Actor {
+  const supervisor = supervisors.find((item) => item.email.toLowerCase() === record.recipient.toLowerCase());
   if (!supervisor) throw new HttpError("This approval link is no longer authorized.", 403);
   const actor: Actor = {
     email: supervisor.email,
@@ -45,12 +46,12 @@ async function find(token: string) {
   const record = entry.data as LinkRecord;
   if (record.usedAt) throw new HttpError("This approval link has already been used.", 410);
   if (Date.parse(record.expiresAt) < Date.now()) throw new HttpError("This approval link has expired. Ask the site team to resend the notification.", 410);
-  const state = await loadState();
-  const visit = state.visits.find((item) => item.id === record.visitId);
+  const db = await opsDb();
+  const visit = getVisit(db, record.visitId);
   if (!visit || visit.stage !== "approval" || !visit.result || visit.result.within)
     throw new HttpError("This delivery is no longer awaiting approval.", 409);
-  const actor = actorFor(state, record, visit);
-  return { store, entry, record, state, visit, actor };
+  const actor = actorFor(loadConfig(db).config.supervisors, record, visit);
+  return { store, entry, record, visit, actor };
 }
 
 export async function issueEmailApprovalLinks(visitId: string, recipient: string, origin: string) {
@@ -88,7 +89,7 @@ export async function decideByEmail(token: string, reason: string) {
   const found = await find(token);
   const reasonText = reason.trim();
   if (reasonText.length < 3 || reasonText.length > 1000) throw new HttpError("Enter a decision reason between 3 and 1,000 characters.", 400);
-  await mutate({ kind: found.record.action, id: found.visit.id, reason: reasonText }, found.actor, found.state.revision);
+  await mutate({ kind: found.record.action, id: found.visit.id, reason: reasonText }, found.actor, { version: found.visit.version });
   const used: LinkRecord = { ...found.record, usedAt: new Date().toISOString() };
   const result = await found.store.setJSON(recordKey(token), used, { onlyIfMatch: found.entry.etag });
   if (!result.modified) throw new HttpError("This approval link has already been used.", 409);
