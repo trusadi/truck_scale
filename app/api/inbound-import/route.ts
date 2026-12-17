@@ -208,8 +208,19 @@ export async function POST(request: Request) {
     });
     return Response.json({ ...outcome, products: input.rows.length }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    if (error instanceof z.ZodError)
-      return Response.json({ error: "The workbook rows are invalid. Check the template columns and values." }, { status: 400 });
+    if (error instanceof z.ZodError) {
+      // Name the first problems so the user can find them: "product row 3 date: Invalid".
+      const problems = error.issues.slice(0, 3).map((issue) => {
+        const [first, index, ...field] = issue.path;
+        return first === "rows" && typeof index === "number"
+          ? `product row ${index + 1} ${field.join(".") || "(row)"}: ${issue.message}`
+          : `${issue.path.join(".") || "upload"}: ${issue.message}`;
+      });
+      return Response.json(
+        { error: "The workbook rows are invalid. Check the template columns and values. " + problems.join("; ") },
+        { status: 400 },
+      );
+    }
     return apiError(error);
   }
 }

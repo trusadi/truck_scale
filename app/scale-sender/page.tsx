@@ -18,7 +18,7 @@ export default function ScaleSender() {
     deviceId: deviceId.trim() || "SCALE-01",
     weightKg: parseFloat(weightKg) || 0,
     unit,
-    plant: plant.trim().toUpperCase() || "PAG",
+    ...(plant.trim() ? { plant: plant.trim().toUpperCase() } : {}),
     ...(transType ? { transType } : {}),
     ...(date ? { date } : {}),
     ...(time ? { time } : {}),
@@ -26,7 +26,6 @@ export default function ScaleSender() {
   };
 
   const send = async () => {
-    if (!plant.trim()) { setResult({ ok: false, message: "Plant code is required." }); return; }
     if (!deviceId.trim()) { setResult({ ok: false, message: "Device ID is required." }); return; }
     const kg = parseFloat(weightKg);
     if (!weightKg || isNaN(kg) || kg <= 0) { setResult({ ok: false, message: "Enter a valid weight." }); return; }
@@ -40,7 +39,8 @@ export default function ScaleSender() {
         body: JSON.stringify(payload),
       });
       if (res.ok) {
-        setResult({ ok: true, message: `Sent: [${plant.trim().toUpperCase()}] ${deviceId.trim()} — ${kg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${unit}` });
+        const sent = (await res.json()) as { plant?: string };
+        setResult({ ok: true, message: `Sent: [${sent.plant ?? "no plant"}] ${deviceId.trim()} — ${kg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${unit}` });
       } else {
         const body = await res.json().catch(() => ({}));
         setResult({ ok: false, message: (body as { error?: string }).error ?? `Error ${res.status}` });
@@ -61,7 +61,7 @@ export default function ScaleSender() {
 
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <label style={labelStyle}>
-          Plant Code
+          Plant Code <span style={{ fontWeight: 400, color: "#9ab0a0" }}>(optional; blank uses the device mapping)</span>
           <input
             style={inputStyle}
             value={plant}
@@ -154,7 +154,7 @@ export default function ScaleSender() {
             deviceId: deviceId.trim() || "SCALE-01",
             weightKg: parseFloat(weightKg) || 0,
             unit,
-            plant: plant.trim().toUpperCase() || "PAG",
+            plant: plant.trim().toUpperCase(),
             transType: transType || "Delivery",
             date: date || "YYYY-MM-DD",
             time: time || "HH:MM",

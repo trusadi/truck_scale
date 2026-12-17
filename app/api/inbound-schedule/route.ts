@@ -1,7 +1,7 @@
 ﻿import { z } from "zod";
 import { identity, checkOrigin, apiError, HttpError } from "@/lib/operations-server";
 import type { VisitLine } from "@/lib/operations";
-import { createProductTickets } from "@/lib/operations";
+import { createProductTickets, matchScope } from "@/lib/operations";
 import {
   deleteVisit,
   getVisit,
@@ -59,7 +59,6 @@ export async function POST(request: Request) {
   try {
     checkOrigin(request);
     const actor = await identity(request);
-    if (!actor.isAdmin) throw new HttpError("Only an administrator can correct scheduled deliveries.", 403);
     const raw = await request.text();
     if (raw.length > 100000) throw new HttpError("The request is too large.", 413);
     const cmd = schema.parse(JSON.parse(raw));
@@ -67,6 +66,9 @@ export async function POST(request: Request) {
     const revision = writeTransaction(db, () => {
       const target = getVisit(db, cmd.id);
       if (!target) throw new HttpError("Delivery was not found.", 404);
+      // Any signed-in user may correct deliveries for their own site and direction; only an administrator may remove one.
+      if (cmd.kind === "delete" && !actor.isAdmin) throw new HttpError("Only an administrator can remove scheduled deliveries.", 403);
+      if (!actor.isAdmin && !matchScope(actor, target)) throw new HttpError("You are not authorized for this site and delivery direction.", 403);
       if (cmd.version != null && cmd.version !== target.version)
         throw new HttpError("This delivery changed. Refresh and try again.", 409);
       if (["completed", "rejected", "cleared"].includes(target.stage) && cmd.kind !== "delete")
@@ -105,7 +107,7 @@ export async function POST(request: Request) {
         target.expectedKg = target.lines.reduce((sum, line) => sum + line.quantity, 0);
         target.productTickets = createProductTickets(target.lines);
         target.activeTicket = 0;
-        target.events.push({ at: new Date().toISOString(), by: actor.email, text: `Scheduled ${isOutbound ? "outbound" : "inbound"} delivery corrected by administrator` });
+        target.events.push({ at: new Date().toISOString(), by: actor.email, text: `Scheduled ${isOutbound ? "outbound" : "inbound"} delivery corrected` });
         writeVisit(db, target, target.version + 1);
         const { config, configRevision } = loadConfig(db);
         const catalog = new Map(config.materialCatalog.map((item) => [item.code.toUpperCase(), item]));

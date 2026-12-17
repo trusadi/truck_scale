@@ -75,6 +75,12 @@ CREATE TABLE IF NOT EXISTS audit_log (
   by TEXT NOT NULL,
   text TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS scale_devices (
+  device_id TEXT PRIMARY KEY COLLATE NOCASE,
+  plant TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  updated_by TEXT NOT NULL
+);
 `;
 
 const statements = new WeakMap<Db, Map<string, Database.Statement>>();
@@ -161,6 +167,30 @@ export function recordChange(db: Db) {
   const next = changeSeq(db) + 1;
   setMeta(db, "change_seq", String(next));
   return next;
+}
+
+// Which plant each weighbridge device belongs to, for senders that cannot supply a plant code.
+export type ScaleDevice = { deviceId: string; plant: string; updatedAt: string; updatedBy: string };
+export const listScaleDevices = (db: Db) =>
+  sql(
+    db,
+    "SELECT device_id AS deviceId, plant, updated_at AS updatedAt, updated_by AS updatedBy FROM scale_devices ORDER BY plant, device_id",
+  ).all() as ScaleDevice[];
+export const scaleDevicePlant = (db: Db, deviceId: string) =>
+  (sql(db, "SELECT plant FROM scale_devices WHERE device_id = ?").get(deviceId.trim()) as { plant: string } | undefined)?.plant;
+export function saveScaleDevice(db: Db, deviceId: string, plant: string, by: string) {
+  writeTransaction(db, () => {
+    if (!loadConfig(db).config.sites.some((site) => site.id === plant))
+      throw new HttpError("Select an existing site.");
+    sql(
+      db,
+      `INSERT INTO scale_devices (device_id, plant, updated_at, updated_by) VALUES (?, ?, ?, ?)
+       ON CONFLICT(device_id) DO UPDATE SET plant = excluded.plant, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+    ).run(deviceId.trim(), plant, new Date().toISOString(), by);
+  });
+}
+export function removeScaleDevice(db: Db, deviceId: string) {
+  sql(db, "DELETE FROM scale_devices WHERE device_id = ?").run(deviceId.trim());
 }
 
 type VisitRow = { data: string; version: number };

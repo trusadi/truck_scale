@@ -28,8 +28,11 @@ export type ToleranceSelector = {
   company: string;
   plant?: string;
   material?: string;
+  // Optional: a rule for one material type (FG or RM). Blank means it applies to every type.
+  materialType?: MaterialType;
   direction: Direction | "return";
 };
+export type MaterialType = "RM" | "FG";
 export type Reading = {
   kg: number;
   source: "manual" | "scale";
@@ -52,6 +55,8 @@ export type Result = {
   max: number;
   rule: Rule;
   measuredAt: string;
+  // Packaging deducted from net before the variance and tolerance check (sites with net of packaging on).
+  packagingKg?: number;
 };
 export type GrossWeightCheck = {
   actual: number;
@@ -237,14 +242,17 @@ export const expectedWeightForLine = (line: VisitLine) =>
 export const processKey = (company: string, direction: Direction | "return") =>
   company + ":" + direction;
 export function toleranceRuleKey(selector: ToleranceSelector) {
+  // A type-specific rule ends in ":FG" / ":RM"; keys without a type are the existing all-types rules.
+  const suffix = selector.materialType ? [selector.materialType] : [];
   if (selector.level === "company")
-    return ["company", selector.company, selector.direction].join(":");
+    return ["company", selector.company, selector.direction, ...suffix].join(":");
   if (selector.level === "plant")
     return [
       "plant",
       selector.company,
       selector.plant,
       selector.direction,
+      ...suffix,
     ].join(":");
   return [
     "material",
@@ -252,6 +260,7 @@ export function toleranceRuleKey(selector: ToleranceSelector) {
     selector.plant,
     selector.material,
     selector.direction,
+    ...suffix,
   ].join(":");
 }
 export const ruleKey = (v: Pick<Visit, "company" | "plant" | "direction">) =>
@@ -265,39 +274,33 @@ export function resolveTolerance(
   state: Pick<Operations, "rules">,
   visit: Pick<Visit, "company" | "plant" | "direction">,
   material: string | undefined,
+  materialType?: MaterialType,
 ) {
-  const selectors: ToleranceSelector[] = [
-    {
-      level: "material",
-      company: visit.company,
-      plant: visit.plant,
-      material,
-      direction: visit.direction,
-    },
-    {
-      level: "plant",
-      company: visit.company,
-      plant: visit.plant,
-      direction: visit.direction,
-    },
-    {
-      level: "company",
-      company: visit.company,
-      direction: visit.direction,
-    },
-  ];
+  // Most specific first: material, then plant, then company. At each level the rule for the line's
+  // material type is tried before the rule that covers every type.
+  const selectors: ToleranceSelector[] = [];
+  for (const level of ["material", "plant", "company"] as ToleranceLevel[])
+    for (const type of materialType ? [materialType, undefined] : [undefined])
+      selectors.push({
+        level,
+        company: visit.company,
+        ...(level === "company" ? {} : { plant: visit.plant }),
+        ...(level === "material" ? { material } : {}),
+        ...(type ? { materialType: type } : {}),
+        direction: visit.direction,
+      });
   for (const selector of selectors) {
     const configured = state.rules[toleranceRuleKey(selector)];
     if (configured)
       return {
         ...configured,
         appliedLevel: selector.level,
-        appliedLabel:
+        appliedLabel: (
           selector.level === "material"
             ? material + " · " + visit.plant
             : selector.level === "plant"
               ? visit.plant
-              : visit.company,
+              : visit.company) + (selector.materialType ? " · " + selector.materialType : ""),
       } satisfies Rule;
   }
   return {
@@ -408,6 +411,7 @@ export function compareWeight(
   expected: number,
   rule: Rule,
   at: string,
+  packagingKg = 0,
 ): Result {
   if (
     ![gross, tare, expected].every((n) => Number.isFinite(n) && n > 0) ||
@@ -423,7 +427,7 @@ export function compareWeight(
     throw new Error("Invalid tolerance rule.");
   const round = (n: number) => Math.round(n * 100) / 100;
   const net = round(gross - tare),
-    variance = round(net - expected);
+    variance = round(net - packagingKg - expected);
   const shortage =
     rule.unit === "kg" ? rule.shortage : (expected * rule.shortage) / 100;
   const excess =
@@ -440,7 +444,22 @@ export function compareWeight(
     max: round(expected + excess),
     rule: { ...rule },
     measuredAt: at,
+    ...(packagingKg > 0 ? { packagingKg } : {}),
   };
+}
+// Packaging kg for one product line: bags x kg per bag (saved override, else the catalogue value); 0 when unknown.
+export function packagingKgFor(
+  state: Pick<Operations, "sites" | "materialCatalog">,
+  visit: Pick<Visit, "plant" | "printDefaults">,
+  line: { material: string },
+  index: number,
+) {
+  if (!state.sites.find((site) => site.id === visit.plant)?.netOfPackaging) return 0;
+  const catalogKg = (state.materialCatalog ?? []).find((m) => m.code.toUpperCase() === line.material.toUpperCase())?.packagingWeight ?? 0;
+  const override = Number(visit.printDefaults?.packagingWeights?.[index]);
+  const perUnit = override > 0 ? override : catalogKg;
+  const qty = Number(visit.printDefaults?.quantities?.[index]) || 0;
+  return perUnit > 0 && qty > 0 ? Math.round(qty * perUnit) : 0;
 }
 export function compareGrossWeight(actual: number, expected: number, at: string): GrossWeightCheck {
   const round = (n: number) => Math.round(n * 100) / 100;
@@ -469,7 +488,8 @@ function aggregateTicketResults(visit: Visit, at: string): Result {
   const round = (n: number) => Math.round(n * 100) / 100;
   const expected = round(complete.reduce((sum, item) => sum + item.expected, 0));
   const net = round(complete.reduce((sum, item) => sum + item.net, 0));
-  const variance = round(net - expected);
+  const packagingKg = round(complete.reduce((sum, item) => sum + (item.packagingKg ?? 0), 0));
+  const variance = round(net - packagingKg - expected);
   const versions = complete.map((item) => item.rule.version);
   return {
     gross:
@@ -503,6 +523,7 @@ function aggregateTicketResults(visit: Visit, at: string): Result {
           : complete[0].rule.appliedLabel,
     },
     measuredAt: at,
+    ...(packagingKg > 0 ? { packagingKg } : {}),
   };
 }
 export function createOperations(date: string, owner: string): Operations {
@@ -753,6 +774,7 @@ export type Command = {
   material?: string;
   materialCode?: string;
   materialDescription?: string;
+  materialType?: MaterialType;
   process?: ProcessTemplate;
   plant?: string;
   direction?: Direction;
@@ -810,6 +832,7 @@ export function applyCommand(
       (level === "material" &&
         (!cmd.material?.trim() || cmd.material.trim().length > 80)) ||
       !["inbound", "outbound"].includes(cmd.direction ?? "") ||
+      (cmd.materialType !== undefined && !["FG", "RM"].includes(cmd.materialType)) ||
       !cmd.rule
     )
       throw new Error(
@@ -832,6 +855,7 @@ export function applyCommand(
       company,
       plant: cmd.plant,
       material: cmd.material?.trim(),
+      ...(cmd.materialType ? { materialType: cmd.materialType } : {}),
       direction: cmd.direction!,
     });
     s.rules[key] = { ...r, version: (s.rules[key]?.version ?? 0) + 1 };
@@ -882,7 +906,7 @@ export function applyCommand(
       at: now,
       by: actor.email,
       text:
-        "Updated " + level + " tolerance " + key + " to version " +
+        "Updated " + level + (cmd.materialType ? " " + cmd.materialType : "") + " tolerance " + key + " to version " +
         s.rules[key].version +
         (cmd.process
           ? " and " + company + " " + cmd.direction + " process template to version " +
@@ -1179,6 +1203,14 @@ export function applyCommand(
         const product = v.productTickets[v.activeTicket];
         if (!product || product.result)
           throw new Error("Select an incomplete product weighing ticket.");
+        // Bags typed on the weighing screen travel with the capture so the tolerance uses them even if not saved separately.
+        if (cmd.quantities || cmd.packagingWeights)
+          v.printDefaults = {
+            drNo: v.printDefaults?.drNo ?? "",
+            invoice: v.printDefaults?.invoice ?? "",
+            quantities: cmd.quantities ?? v.printDefaults?.quantities ?? [],
+            packagingWeights: cmd.packagingWeights ?? v.printDefaults?.packagingWeights ?? [],
+          };
         const previous = v.readings.at(-1)!;
         const gross = v.direction === "inbound" ? previous.kg : r.kg,
           tare = v.direction === "inbound" ? r.kg : previous.kg;
@@ -1189,8 +1221,9 @@ export function applyCommand(
           gross,
           tare,
           effectiveExpected,
-          resolveTolerance(s, v, product.line.material),
+          resolveTolerance(s, v, product.line.material, product.line.materialType),
           now,
+          (product.line.type === "DD" && v.direction === "inbound") ? 0 : packagingKgFor(s, v, product.line, v.activeTicket),
         );
         v.readings.push({
           ...r,

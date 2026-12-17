@@ -272,3 +272,20 @@ test("the rollback script rebuilds the single record and the next start copies i
   assert.equal(stored(again, v.id).stage, "held");
   assert.equal(again.store.changeSeq(again.db), seq + 1);
 });
+
+test("scale devices map to an existing site, ignore case and survive a reopen", async (t) => {
+  const path = join(await folder(t), "app.db");
+  const { store, db } = await open(path);
+  assert.throws(() => store.saveScaleDevice(db, "SCALE-01", "NOPE", admin.email), /existing site/);
+  store.saveScaleDevice(db, " Scale-01 ", "PAG", admin.email);
+  store.saveScaleDevice(db, "SCALE-01", "CEB", admin.email);
+  assert.equal(store.scaleDevicePlant(db, "scale-01"), "CEB");
+  assert.equal(store.listScaleDevices(db).length, 1);
+  db.close();
+
+  const again = await open(path);
+  assert.equal(again.store.scaleDevicePlant(again.db, "SCALE-01"), "CEB");
+  again.store.removeScaleDevice(again.db, "scale-01");
+  assert.equal(again.store.scaleDevicePlant(again.db, "SCALE-01"), undefined);
+  again.db.close();
+});

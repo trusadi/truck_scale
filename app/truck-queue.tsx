@@ -185,8 +185,32 @@ function Pick({
     </Select>
   );
 }
-function WeightResult({ visit }: { visit: Visit }) {
+function WeightResult({
+  visit,
+  state,
+  draft,
+}: {
+  visit: Visit;
+  state: Workspace;
+  draft?: { quantities: string[]; packagingWeights: string[] };
+}) {
   const r = visit.result;
+  const packagingActive = !!state.sites.find((site) => site.id === visit.plant)?.netOfPackaging;
+  const packaging = draft ?? {
+    quantities: visit.printDefaults?.quantities ?? [],
+    packagingWeights: visit.printDefaults?.packagingWeights ?? [],
+  };
+  const perProduct = visit.productTickets.map((ticket, index) =>
+    netOfPackagingFor(ticket, index, ticket.result ?? (visit.productTickets.length === 1 ? r : null), packaging, packagingActive, state.materialCatalog ?? []),
+  );
+  // The saved result is what the tolerance was checked on, so show it; before that, preview from the typed values.
+  const netOfPkgTotal = r?.packagingKg
+    ? r.net - r.packagingKg
+    : perProduct.length && perProduct.every((value) => value !== null)
+      ? perProduct.reduce<number>((sum, value) => sum + (value ?? 0), 0)
+      : null;
+  const shownVariance = netOfPkgTotal !== null && r ? netOfPkgTotal - r.expected : r?.variance ?? 0;
+  const shownPercent = netOfPkgTotal !== null && r ? (r.expected ? (shownVariance / r.expected) * 100 : 0) : r?.percent ?? 0;
   if (!r)
     return (
       <div className="comparison-empty">
@@ -219,7 +243,7 @@ function WeightResult({ visit }: { visit: Visit }) {
         </h3>
         <Badge visit={visit} />
       </div>
-      <div className="result-numbers">
+      <div className="result-numbers" style={packagingActive ? { gridTemplateColumns: "repeat(4,1fr)" } : undefined}>
         <div>
           <span>Expected net</span>
           <strong>
@@ -232,18 +256,37 @@ function WeightResult({ visit }: { visit: Visit }) {
             {kg(r.net)} <small>kg</small>
           </strong>
         </div>
+        {packagingActive && (
+          <div>
+            <span>Net of packaging</span>
+            <strong>
+              {netOfPkgTotal !== null ? kg(netOfPkgTotal) : "—"} <small>kg</small>
+            </strong>
+            {netOfPkgTotal !== null && (
+              <em>
+                {netOfPkgTotal - r.expected >= 0 ? "+" : ""}
+                {kg(netOfPkgTotal - r.expected)} vs expected
+              </em>
+            )}
+          </div>
+        )}
         <div>
           <span>Variance</span>
           <strong>
-            {r.variance > 0 ? "+" : ""}
-            {kg(r.variance)} <small>kg</small>
+            {shownVariance > 0 ? "+" : ""}
+            {kg(shownVariance)} <small>kg</small>
           </strong>
           <em>
-            {r.percent > 0 ? "+" : ""}
-            {r.percent.toFixed(2)}%
+            {shownPercent > 0 ? "+" : ""}
+            {shownPercent.toFixed(2)}%
           </em>
         </div>
       </div>
+      {packagingActive && netOfPkgTotal === null && (
+        <div className="formula-line">
+          Net of packaging: enter the bags and packaging weight (kg per bag) for every product, or set the material's packaging weight in the catalogue.
+        </div>
+      )}
       <div className="formula-line">
         {kg(r.gross)} kg loaded - {kg(r.tare)} kg empty ={" "}
         <strong>{kg(r.net)} kg net</strong>
@@ -284,8 +327,22 @@ function WeightResult({ visit }: { visit: Visit }) {
   );
 }
 
-function ProductTicketList({ visit }: { visit: Visit }) {
+function ProductTicketList({
+  visit,
+  state,
+  draft,
+}: {
+  visit: Visit;
+  state: Workspace;
+  // Live bag and packaging inputs on the weighing screen; saved values are used when omitted.
+  draft?: { quantities: string[]; packagingWeights: string[] };
+}) {
   const complete = visit.productTickets.filter((item) => item.result).length;
+  const packagingActive = !!state.sites.find((site) => site.id === visit.plant)?.netOfPackaging;
+  const packaging = draft ?? {
+    quantities: visit.printDefaults?.quantities ?? [],
+    packagingWeights: visit.printDefaults?.packagingWeights ?? [],
+  };
   return (
     <section className="product-tickets">
       <div className="aside-heading">
@@ -329,6 +386,16 @@ function ProductTicketList({ visit }: { visit: Visit }) {
                 {item.result ? (
                   <>
                     <strong>{kg(item.result.net)} kg</strong>
+                    {(() => {
+                      const netOfPkg = netOfPackagingFor(item, index, item.result, packaging, packagingActive, state.materialCatalog ?? []);
+                      if (netOfPkg === null) return null;
+                      const diff = netOfPkg - item.line.quantity;
+                      return (
+                        <span>
+                          Net of packaging {kg(netOfPkg)} kg ({diff >= 0 ? "+" : ""}{kg(diff)} vs expected)
+                        </span>
+                      );
+                    })()}
                     <em className={item.result.within ? "ticket-pass" : "ticket-fail"}>
                       {item.result.within ? "Within tolerance" : "Exception"}
                     </em>
@@ -377,6 +444,26 @@ type PrintDraft = {
   quantities: string[];
   packagingWeights: string[]; // per-line override in kg/unit; blank = use catalogue
 };
+
+// Net weight minus the packaging (quantity x kg per unit). Shared by the printed pass and the weighing screen
+// so both show the same figure; null when the site does not use it or the data is missing.
+function netOfPackagingFor(
+  ticket: Visit["productTickets"][number],
+  index: number,
+  result: { net: number } | null | undefined,
+  draft: { quantities: string[]; packagingWeights?: string[] },
+  active: boolean,
+  materialCatalog: { code: string; packagingWeight?: number }[],
+): number | null {
+  const catalogPkgKg = materialCatalog.find((m) => m.code.toUpperCase() === ticket.line.material.toUpperCase())?.packagingWeight ?? 0;
+  const overridePkg = draft.packagingWeights?.[index];
+  const pkgKgPerUnit = overridePkg !== undefined && overridePkg !== "" && Number(overridePkg) > 0
+    ? Number(overridePkg)
+    : catalogPkgKg;
+  const qtyNum = Number(draft.quantities[index]) || 0;
+  if (!active || !result || pkgKgPerUnit <= 0 || qtyNum <= 0) return null;
+  return result.net - Math.round(qtyNum * pkgKgPerUnit);
+}
 
 function generateEntryExitPassHtml(
   visit: Visit,
@@ -487,14 +574,7 @@ function generateEntryExitPassHtml(
     const expected = fmtKg(tkt.line.quantity);
     const grossAt  = grossReading ? fmtDT(grossReading.at) : "";
     const tareAt   = tareReading  ? fmtDT(tareReading.at)  : "";
-    const catalogPkgKg = materialCatalog.find((m) => m.code.toUpperCase() === tkt.line.material.toUpperCase())?.packagingWeight ?? 0;
-    const overridePkg = draft.packagingWeights?.[i];
-    const pkgKgPerUnit = overridePkg !== undefined && overridePkg !== "" && Number(overridePkg) > 0
-      ? Number(overridePkg)
-      : catalogPkgKg;
-    const qtyNum = Number(qty) || 0;
-    const totalPkg = netOfPackagingActive && pkgKgPerUnit > 0 && qtyNum > 0 ? Math.round(qtyNum * pkgKgPerUnit) : null;
-    const netOfPkg = r && totalPkg !== null ? r.net - totalPkg : null;
+    const netOfPkg = netOfPackagingFor(tkt, i, r, draft, netOfPackagingActive, materialCatalog);
     const netOfPkgStr = netOfPkg !== null ? fmtKg(netOfPkg) : "";
     const diffVal = r
       ? netOfPkg !== null
@@ -1634,7 +1714,7 @@ export default function TruckQueue({ today }: { today: string }) {
                               </div>
                             </section>
                           )}
-                          <ProductTicketList visit={weighing} />
+                          <ProductTicketList visit={weighing} state={state} draft={{ quantities: weighBags, packagingWeights: weighPkgWeights }} />
                           {weighing.lines.length > 0 && (
                             <section className="capture-panel">
                               <div className="scale-display">
@@ -1849,6 +1929,9 @@ export default function TruckQueue({ today }: { today: string }) {
                                           kind: "capture",
                                           id: weighing.id,
                                           source,
+                                          ...(weighing.stage === "second_weigh"
+                                            ? { quantities: weighBags, packagingWeights: weighPkgWeights }
+                                            : {}),
                                           ...(source === "manual"
                                             ? {
                                                 weightKg: Number(weight),
@@ -1917,7 +2000,7 @@ export default function TruckQueue({ today }: { today: string }) {
                               </div>
                             </section>
                           )}
-                          <WeightResult visit={weighing} />
+                          <WeightResult visit={weighing} state={state} draft={{ quantities: weighBags, packagingWeights: weighPkgWeights }} />
                           {weighing.stage === "approval" && (
                             <div className="workflow-callout">
                               <ShieldCheck size={22} />
@@ -2061,8 +2144,8 @@ export default function TruckQueue({ today }: { today: string }) {
                               <FileText size={17} /> History
                             </button>
                           </div>
-                          <ProductTicketList visit={review} />
-                          <WeightResult visit={review} />
+                          <ProductTicketList visit={review} state={state} />
+                          <WeightResult visit={review} state={state} />
                           {review.stage === "rejected" && canApprove(state.actor, review) && (
                             <section className="decision-panel">
                               <div className="aside-heading">
@@ -2371,8 +2454,8 @@ export default function TruckQueue({ today }: { today: string }) {
                     {selected.holdReason}
                   </div>
                 )}
-                <ProductTicketList visit={selected} />
-                <WeightResult visit={selected} />
+                {state && <ProductTicketList visit={selected} state={state} />}
+                {state && <WeightResult visit={selected} state={state} />}
                 <h3 className="history-heading">Process history</h3>
                 <ol className="history-list">
                   {selected.events.map((e, i) => (
@@ -2395,7 +2478,7 @@ export default function TruckQueue({ today }: { today: string }) {
                     Check in truck
                   </button>
                 )}
-                {state?.actor.isAdmin && (
+                {state && (
                   <button className="btn btn-outline" onClick={() => {
                     setEditError("");
                     setEditDraft({
@@ -3223,12 +3306,14 @@ function SettingsPanel({
     [configPlant, setConfigPlant] = useState(defaultPlant),
     [level, setLevel] = useState<ToleranceLevel>("company"),
     [material, setMaterial] = useState(firstMaterial),
-    [direction, setDirection] = useState<Direction>("inbound");
+    [direction, setDirection] = useState<Direction>("inbound"),
+    [materialType, setMaterialType] = useState<"" | "FG" | "RM">("");
   const selectorKey = toleranceRuleKey({
     level,
     company,
     plant: configPlant,
     material,
+    ...(materialType ? { materialType } : {}),
     direction,
   });
   function selectedRule(): Rule {
@@ -3240,6 +3325,7 @@ function SettingsPanel({
           state,
           { company, plant: configPlant, direction },
           material,
+          materialType || undefined,
         ),
       };
     return {
@@ -3279,7 +3365,7 @@ function SettingsPanel({
     setDraftRevision(state.configRevision);
     setDirty(false);
   }
-  const selection = [company, configPlant, level, material, direction].join(":");
+  const selection = [company, configPlant, level, material, direction, materialType].join(":");
   const lastKey = useRef(selection);
   useEffect(() => {
     if (lastKey.current !== selection) {
@@ -3385,6 +3471,19 @@ function SettingsPanel({
                 <SelectItem value="company">Company default</SelectItem>
                 <SelectItem value="plant">Plant override</SelectItem>
                 <SelectItem value="material">Material override</SelectItem>
+              </Pick>
+            </label>
+            <label>
+              Material type
+              <Pick
+                value={materialType || "ALL"}
+                onChange={(value) => setMaterialType(value === "ALL" ? "" : (value as "FG" | "RM"))}
+                label="Tolerance material type"
+                className="full-width"
+              >
+                <SelectItem value="ALL">All material types</SelectItem>
+                <SelectItem value="FG">FG - Finished goods</SelectItem>
+                <SelectItem value="RM">RM - Raw material</SelectItem>
               </Pick>
             </label>
             {level !== "company" && (
@@ -3608,6 +3707,7 @@ function SettingsPanel({
         </section>
         <CompanyCodesPanel state={state} run={run} />
         <SitesPanel state={state} run={run} />
+        <ScaleDevicesPanel isAdmin={state.actor.isAdmin} sites={state.sites} />
         <MaterialCatalogPanel state={state} run={run} />
         <RecipientsPanel state={state} run={run} />
         <UsersPanel isAdmin={state.actor.isAdmin} sites={state.sites} />
@@ -3680,6 +3780,7 @@ function SettingsPanel({
                     level,
                     ...(level === "company" ? {} : { plant: configPlant }),
                     ...(level === "material" ? { material } : {}),
+                    ...(materialType ? { materialType } : {}),
                     direction,
                     rule,
                     process,
@@ -3705,7 +3806,9 @@ function SettingsPanel({
           <Scale size={30} />
           <h3>Configuration precedence</h3>
           <p>
-            Material overrides plant; plant overrides company. Mixed-product
+            Material overrides plant; plant overrides company. At each level a
+            rule for the product's material type (FG or RM) is used before the
+            rule for all types. Mixed-product
             trucks keep a separate comparison and applied rule on every
             weighing ticket.
           </p>
@@ -4338,6 +4441,133 @@ function RecipientsPanel({
               </p>
             </div>
           )}
+        </CollapsibleContent>
+      </Collapsible>
+    </section>
+  );
+}
+type ScaleDeviceMapping = { deviceId: string; plant: string };
+function ScaleDevicesPanel({ isAdmin, sites }: { isAdmin: boolean; sites: { id: string; label: string }[] }) {
+  const [devices, setDevices] = useState<ScaleDeviceMapping[] | null>(null),
+    [error, setError] = useState(""),
+    [saving, setSaving] = useState(false),
+    [deviceId, setDeviceId] = useState(""),
+    [plant, setPlant] = useState("");
+  const selectedPlant = plant || (sites[0]?.id ?? "");
+  useEffect(() => {
+    if (!isAdmin) return;
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch("/api/scale-devices", { cache: "no-store" });
+        const data = await res.json();
+        if (!active) return;
+        if (!res.ok) setError(data.error || "Unable to load scale devices.");
+        else setDevices(data.devices);
+      } catch {
+        if (active) setError("Unable to load scale devices.");
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [isAdmin]);
+  async function send(input: Input, success: string) {
+    setSaving(true);
+    try {
+      const res = await fetch("/api/scale-devices", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Unable to save. Please try again.");
+        return false;
+      }
+      setDevices(data.devices);
+      toast.success(success);
+      return true;
+    } catch {
+      toast.error("Unable to save. Please try again.");
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+  if (!isAdmin) return null;
+  return (
+    <section className="settings-card">
+      <Collapsible>
+        <div className="aside-heading">
+          <h2>
+            <Settings2 size={19} /> Scale devices
+          </h2>
+          <CollapsibleTrigger
+            className="icon-button"
+            aria-label="Toggle Scale devices section"
+          >
+            <ChevronDown size={18} />
+          </CollapsibleTrigger>
+        </div>
+        <CollapsibleContent>
+          <p className="small-description">
+            Which site each weighbridge device belongs to. Used when a device
+            sends a reading without a plant code.
+          </p>
+          {error && <p className="form-error">{error}</p>}
+          <div className="supervisor-list">
+            {devices?.map((d) => (
+              <div key={d.deviceId}>
+                <div>
+                  <strong>{d.deviceId}</strong>
+                  <span>{sites.find((s) => s.id === d.plant)?.label ?? d.plant}</span>
+                </div>
+                <button
+                  className="icon-button"
+                  aria-label={"Remove " + d.deviceId}
+                  disabled={saving}
+                  onClick={() => void send({ kind: "remove", deviceId: d.deviceId }, "Scale device removed")}
+                >
+                  <X size={17} />
+                </button>
+              </div>
+            ))}
+          </div>
+          <div className="add-person">
+            <div className="form-grid">
+              <label>
+                Device ID
+                <input
+                  value={deviceId}
+                  maxLength={100}
+                  placeholder="e.g. SCALE-PAG-01"
+                  onChange={(e) => setDeviceId(e.target.value)}
+                />
+              </label>
+              <label>
+                Site
+                <Pick value={selectedPlant} onChange={setPlant} label="Scale device site" className="full-width">
+                  {sites.map((s) => (
+                    <SelectItem key={s.id} value={s.id}>
+                      {s.label}
+                    </SelectItem>
+                  ))}
+                </Pick>
+              </label>
+            </div>
+            <button
+              className="btn btn-outline"
+              disabled={saving || !deviceId.trim() || !selectedPlant}
+              onClick={async () => {
+                if (await send({ kind: "save", deviceId: deviceId.trim(), plant: selectedPlant }, "Scale device saved"))
+                  setDeviceId("");
+              }}
+            >
+              Save device
+            </button>
+            <p className="capture-note">Saving an existing device ID changes its site.</p>
+          </div>
         </CollapsibleContent>
       </Collapsible>
     </section>

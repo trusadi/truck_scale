@@ -111,6 +111,39 @@ const capture = (s, id, kg, actor = owner) =>
 const checkin = (s, id, plate, now = at) =>
   run(s, { kind: "checkin", id, plate, driver: "Driver" }, owner, now);
 
+test("tolerance uses net of packaging when packaging weight is passed", () => {
+  const rule = { unit: "kg", shortage: 50, excess: 50, version: 1 };
+  // net 10,200 is outside +-50 of 10,000, but 10,200 - 190 packaging = 10,010 is inside.
+  assert.equal(model.compareWeight(20200, 10000, 10000, rule, at).within, false);
+  const r = model.compareWeight(20200, 10000, 10000, rule, at, 190);
+  assert.equal(r.within, true);
+  assert.equal(r.variance, 10);
+  assert.equal(r.net, 10200);
+  assert.equal(r.packagingKg, 190);
+  assert.equal(model.compareWeight(20200, 10000, 10000, rule, at, 0).packagingKg, undefined);
+  const site = { sites: [{ id: "PAG", company: "C", label: "P", netOfPackaging: true }], materialCatalog: [{ code: "M1", packagingWeight: 0.5 }] };
+  const visit = { plant: "PAG", printDefaults: { drNo: "", invoice: "", quantities: ["380"], packagingWeights: [""] } };
+  assert.equal(model.packagingKgFor(site, visit, { material: "m1" }, 0), 190);
+  assert.equal(model.packagingKgFor({ ...site, sites: [{ ...site.sites[0], netOfPackaging: false }] }, visit, { material: "M1" }, 0), 0);
+});
+
+test("tolerance hierarchy honours the material type at every level", () => {
+  const visit = { company: "1000", plant: "PAG", direction: "inbound" };
+  const mk = (level, extra, excess) => [model.toleranceRuleKey({ level, company: "1000", plant: level === "company" ? undefined : "PAG", direction: "inbound", ...extra }), { unit: "percent", shortage: 1, excess, version: 1 }];
+  const rules = Object.fromEntries([mk("company", {}, 1), mk("company", { materialType: "FG" }, 2), mk("plant", {}, 3), mk("plant", { materialType: "RM" }, 4), mk("material", { material: "M1" }, 5)]);
+  const pick = (material, type) => model.resolveTolerance({ rules }, visit, material, type);
+  assert.equal(pick("M1", "FG").excess, 5); // material rule beats plant and company
+  assert.equal(pick("M2", "RM").excess, 4); // plant + RM beats plant (all types)
+  assert.equal(pick("M2", "RM").appliedLabel, "PAG · RM");
+  assert.equal(pick("M2", "FG").excess, 3); // no plant FG rule: plant (all types) beats company FG
+  assert.equal(pick("M2", undefined).excess, 3);
+  delete rules[model.toleranceRuleKey({ level: "plant", company: "1000", plant: "PAG", direction: "inbound" })];
+  assert.equal(pick("M2", "FG").excess, 2); // falls to company FG
+  assert.equal(pick("M2", "RM").excess, 4);
+  assert.equal(pick("M2", undefined).excess, 1);
+  assert.ok(!model.toleranceRuleKey({ level: "company", company: "1000", direction: "inbound" }).endsWith(":FG"));
+});
+
 test("net cargo comparison, inclusive limits, units and invalid references", () => {
   const rule = { unit: "percent", shortage: 1, excess: 2, version: 3 };
   assert.equal(model.compareWeight(19900, 10000, 10000, rule, at).within, true);
