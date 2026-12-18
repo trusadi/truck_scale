@@ -49,6 +49,7 @@ const rowSchema = z.object({
   expectedGrossKg: z.number().positive().max(200000).optional(),
   materialType: z.enum(["RM", "FG"]).optional(),
   expectedBags: z.number().int().positive().max(1000000).optional(),
+  actualBags: z.number().int().nonnegative().max(1000000).optional(),
 }).strict();
 const schema = z.object({
   revision: z.number().int().nonnegative().optional(),
@@ -134,6 +135,7 @@ export async function POST(request: Request) {
           unit: "KG",
           ...(row.materialType ? { materialType: row.materialType } : {}),
           ...(row.expectedBags ? { expectedBags: row.expectedBags } : {}),
+          ...(row.actualBags !== undefined ? { actualBags: row.actualBags } : {}),
         }));
         uploadedLines.push(...lines);
         const now = new Date().toISOString();

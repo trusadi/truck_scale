@@ -674,7 +674,7 @@ export default function TruckQueue({ today }: { today: string }) {
     [importBusy, setImportBusy] = useState(false);
   const importInput = useRef<HTMLInputElement>(null);
 
-  type ManualLine = { item: string; material: string; product: string; quantity: string; materialType: "" | "RM" | "FG"; expectedBags: string };
+  type ManualLine = { item: string; material: string; product: string; quantity: string; materialType: "" | "RM" | "FG"; expectedBags: string; actualBags: string };
   type ManualForm = {
     date: string; time: string; docType: "PO" | "STO" | "DO" | "RD" | "SH" | "RS" | "SO" | "DD";
     document: string; supplier: string; plate: string;
@@ -688,7 +688,7 @@ export default function TruckQueue({ today }: { today: string }) {
     document: "", supplier: "", plate: "", truckType: "", hauler: "",
     driver: "", driverId: "", helperName: "", helperId: "", contact: "",
     expectedGrossKg: "",
-    lines: [{ item: "1", material: "", product: "", quantity: "", materialType: "", expectedBags: "" }],
+    lines: [{ item: "1", material: "", product: "", quantity: "", materialType: "", expectedBags: "", actualBags: "" }],
   });
   const [showManualEntry, setShowManualEntry] = useState(false);
   const [manualForm, setManualForm] = useState<ManualForm>(blankManualForm);
@@ -814,7 +814,7 @@ export default function TruckQueue({ today }: { today: string }) {
   }, [state, view]);
   useEffect(() => {
     if (!weighing) return;
-    setWeighBags(weighing.lines.map((_, i) => weighing.printDefaults?.quantities[i] ?? ""));
+    setWeighBags(weighing.lines.map((line, i) => weighing.printDefaults?.quantities[i] || (line.actualBags != null ? String(line.actualBags) : "")));
     setWeighPkgWeights(weighing.lines.map((_, i) => weighing.printDefaults?.packagingWeights?.[i] ?? ""));
     setWeighTotalPkg(weighing.printDefaults?.totalPackagingKg ?? "");
   }, [weighing?.id]);
@@ -2857,7 +2857,7 @@ export default function TruckQueue({ today }: { today: string }) {
               <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:10 }}>
                 <strong style={{ fontSize:".875rem", color:"#3d6045" }}>Product lines</strong>
                 <button className="btn btn-outline" style={{ padding:"5px 10px", fontSize:".8125rem" }}
-                  onClick={() => setManualForm((f) => ({ ...f, lines: [...f.lines, { item: String(f.lines.length + 1), material: "", product: "", quantity: "", materialType: "", expectedBags: "" }] }))}>
+                  onClick={() => setManualForm((f) => ({ ...f, lines: [...f.lines, { item: String(f.lines.length + 1), material: "", product: "", quantity: "", materialType: "", expectedBags: "", actualBags: "" }] }))}>
                   <Plus size={13} /> Add line
                 </button>
               </div>
@@ -2870,6 +2870,7 @@ export default function TruckQueue({ today }: { today: string }) {
                     <th style={{ textAlign:"right", padding:"6px 8px", color:"#7a9080", fontWeight:500, width:120 }}>Qty (kg)</th>
                     <th style={{ textAlign:"left", padding:"6px 8px", color:"#7a9080", fontWeight:500, width:90 }}>Mat. type</th>
                     <th style={{ textAlign:"right", padding:"6px 8px", color:"#7a9080", fontWeight:500, width:90 }}>Exp. bags</th>
+                    <th style={{ textAlign:"right", padding:"6px 8px", color:"#7a9080", fontWeight:500, width:90 }}>Actual bags</th>
                     <th style={{ width:32 }} />
                   </tr>
                 </thead>
@@ -2882,6 +2883,7 @@ export default function TruckQueue({ today }: { today: string }) {
                       <td style={{ padding:"4px 6px" }}><input style={{ width:"100%", border:"1px solid #d6dfe1", borderRadius:5, padding:"6px 8px", fontSize:".875rem", color:"#304c53", background:"white", textAlign:"right" }} type="number" min={0} step="0.01" placeholder="0" value={line.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} /></td>
                       <td style={{ padding:"4px 6px" }}><select style={{ width:"100%", border:"1px solid #d6dfe1", borderRadius:5, padding:"6px 8px", fontSize:".875rem", color:"#304c53", background:"white" }} value={line.materialType} onChange={(e) => setLine(i, { materialType: e.target.value as "" | "RM" | "FG" })}><option value="">—</option><option value="RM">RM</option><option value="FG">FG</option></select></td>
                       <td style={{ padding:"4px 6px" }}><input style={{ width:"100%", border:"1px solid #d6dfe1", borderRadius:5, padding:"6px 8px", fontSize:".875rem", color:"#304c53", background:"white", textAlign:"right" }} type="number" min={1} step="1" placeholder="0" value={line.expectedBags} onChange={(e) => setLine(i, { expectedBags: e.target.value })} /></td>
+                      <td style={{ padding:"4px 6px" }}><input style={{ width:"100%", border:"1px solid #d6dfe1", borderRadius:5, padding:"6px 8px", fontSize:".875rem", color:"#304c53", background:"white", textAlign:"right" }} type="number" min={0} step="1" placeholder="0" value={line.actualBags} onChange={(e) => setLine(i, { actualBags: e.target.value })} /></td>
                       <td style={{ padding:"4px 4px" }}>
                         {manualForm.lines.length > 1 && (
                           <button style={{ background:"none", border:"none", cursor:"pointer", color:"#b96a6a", padding:4 }}
@@ -2925,6 +2927,7 @@ export default function TruckQueue({ today }: { today: string }) {
                     : {}),
                   ...(l.materialType ? { materialType: l.materialType as "RM" | "FG" } : {}),
                   ...(l.expectedBags && parseInt(l.expectedBags) > 0 ? { expectedBags: parseInt(l.expectedBags) } : {}),
+                  ...(l.actualBags !== "" && parseInt(l.actualBags) >= 0 ? { actualBags: parseInt(l.actualBags) } : {}),
                 }));
               if (!rows.length) return;
               setShowManualEntry(false);
@@ -2951,10 +2954,10 @@ export default function TruckQueue({ today }: { today: string }) {
           {importError && <p className="form-error">{importError}</p>}
           <div className="table-scroll">
             <table className="delivery-table">
-              <thead><tr><th>Date / time</th><th>Type / document</th><th>Plate</th><th>Truck type</th><th>Driver</th><th>Helper</th><th>Contact</th><th>Hauler</th><th>Product</th><th>Expected kg</th></tr></thead>
+              <thead><tr><th>Date / time</th><th>Type / document</th><th>Plate</th><th>Truck type</th><th>Driver</th><th>Helper</th><th>Contact</th><th>Hauler</th><th>Product</th><th>Material type</th><th>Expected kg</th><th>Expected bags</th><th>Actual bags</th></tr></thead>
               <tbody>
                 {(importRows ?? []).slice(0, 12).map((row, index) => (
-                  <tr key={index}><td>{row.date} {row.time}</td><td>{queueType === "outbound" ? "DO" : queueType === "return" ? "RD" : row.type} {row.document}</td><td>{row.plate || "Unassigned"}</td><td>{row.truckType || "—"}</td><td>{row.driver || "—"}{row.driverId ? <><br /><small>{row.driverId}</small></> : null}</td><td>{row.helperName || "—"}{row.helperId ? <><br /><small>{row.helperId}</small></> : null}</td><td>{row.contact || "—"}</td><td>{row.hauler || "—"}</td><td>{row.material} - {row.product}</td><td>{row.quantity.toLocaleString()}</td></tr>
+                  <tr key={index}><td>{row.date} {row.time}</td><td>{queueType === "outbound" ? "DO" : queueType === "return" ? "RD" : row.type} {row.document}</td><td>{row.plate || "Unassigned"}</td><td>{row.truckType || "—"}</td><td>{row.driver || "—"}{row.driverId ? <><br /><small>{row.driverId}</small></> : null}</td><td>{row.helperName || "—"}{row.helperId ? <><br /><small>{row.helperId}</small></> : null}</td><td>{row.contact || "—"}</td><td>{row.hauler || "—"}</td><td>{row.material} - {row.product}</td><td>{row.materialType ?? "—"}</td><td>{row.quantity.toLocaleString()}</td><td>{row.expectedBags?.toLocaleString() ?? "—"}</td><td>{row.actualBags?.toLocaleString() ?? "—"}</td></tr>
                 ))}
               </tbody>
             </table>

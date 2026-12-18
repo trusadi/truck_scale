@@ -22,6 +22,7 @@ export type InboundImportRow = {
   expectedGrossKg?: number;
   materialType?: "RM" | "FG";
   expectedBags?: number;
+  actualBags?: number;
 };
 
 async function zipEntry(bytes: ArrayBuffer, wanted: string): Promise<string> {
@@ -128,6 +129,7 @@ export async function parseInboundWorkbook(file: File): Promise<InboundImportRow
     expectedGrossKg: find("expectedgrossweight", "grossweight", "expectedgross", "grosskg", "grossweightkg", "expectedgrossweightkg"),
     materialType: find("materialtype", "producttype", "mattype", "rmfg"),
     expectedBags: find("expectedbags", "expectedbagsqty", "expectedbagqty", "bags", "bagsqty", "bagcount", "expectedbagcount"),
+    actualBags: find("actualbags", "actualbagsqty", "actualbagqty", "actualbagcount", "actualbagsreceived"),
   };
   const required = ["date", "time", "type", "document", "plate", "driver", "item", "material", "product", "quantity", "unit"] as const;
   if (required.some((key) => columns[key] === undefined)) throw new Error("The workbook headers do not match the Truck Scale upload template.");
@@ -172,7 +174,9 @@ export async function parseInboundWorkbook(file: File): Promise<InboundImportRow
       contact: get(row, columns.contact), item, material, product, quantity, unit: "KG",
       ...(expectedGrossKg && Number.isFinite(expectedGrossKg) && expectedGrossKg > 0 ? { expectedGrossKg } : {}),
       ...(materialType ? { materialType } : {}),
-      ...(() => { const rawBags = get(row, columns.expectedBags); const b = rawBags ? Math.round(Number(rawBags.replace(/,/g, ""))) : NaN; return Number.isFinite(b) && b > 0 ? { expectedBags: b } : {}; })() });
+      ...(() => { const rawBags = get(row, columns.expectedBags); const b = rawBags ? Math.round(Number(rawBags.replace(/,/g, ""))) : NaN; return Number.isFinite(b) && b > 0 ? { expectedBags: b } : {}; })(),
+      // Actual bags may legitimately be 0 (nothing received), so only a blank or invalid cell is left out.
+      ...(() => { const rawBags = get(row, columns.actualBags); const b = rawBags ? Math.round(Number(rawBags.replace(/,/g, ""))) : NaN; return Number.isFinite(b) && b >= 0 ? { actualBags: b } : {}; })() });
     if (result.length > 500) throw new Error("A single upload can contain up to 500 product rows.");
   }
   if (!result.length) throw new Error("The workbook contains no delivery rows.");
