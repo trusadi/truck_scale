@@ -39,6 +39,8 @@ const schema = z
       "approve",
       "reject",
       "rescale",
+      "cancel_delivery",
+      "reinstate",
       "complete",
       "renew_qr",
       "settings",

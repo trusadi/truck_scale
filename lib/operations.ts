@@ -13,6 +13,7 @@ export type Stage =
   | "approval"
   | "cleared"
   | "rejected"
+  | "cancelled"
   | "completed";
 export type Rule = {
   unit: "percent" | "kg";
@@ -129,6 +130,8 @@ export type Visit = {
   ticket: number | null;
   arrivedAt: string | null;
   holdReason: string;
+  // Why a scheduled delivery was cancelled before check-in; cleared when it is reinstated.
+  cancelReason?: string;
   heldFrom?: Stage;
   readings: Reading[];
   productTickets: ProductTicket[];
@@ -195,6 +198,7 @@ export type Actor = {
   plant: "ALL" | "PAG" | "CEB" | "DAV";
   direction: AccessDirection;
 };
+export const MAX_RECIPIENTS_PER_SITE = 5;
 export const STAGES: Record<Stage, string> = {
   scheduled: "Scheduled",
   waiting: "Waiting",
@@ -206,6 +210,7 @@ export const STAGES: Record<Stage, string> = {
   approval: "Awaiting approval",
   cleared: "Cleared",
   rejected: "Rejected",
+  cancelled: "Cancelled",
   completed: "Completed",
 };
 export const flow: Stage[] = [
@@ -942,8 +947,8 @@ export function applyCommand(
     if (s.supervisors.some((x) => x.email === email))
       throw new Error("A recipient with this email already exists.");
     const siteCount = s.supervisors.filter((x) => x.plant === cmd.recipientPlant).length;
-    if (siteCount >= 3)
-      throw new Error("A maximum of 3 notification recipients per site is allowed.");
+    if (siteCount >= MAX_RECIPIENTS_PER_SITE)
+      throw new Error(`A maximum of ${MAX_RECIPIENTS_PER_SITE} notification recipients per site is allowed.`);
     s.supervisors.push({
       email,
       name: cmd.name.trim(),
@@ -1084,7 +1089,7 @@ export function applyCommand(
           (x) =>
             x.id !== v.id &&
             x.plant === v.plant &&
-            !["scheduled", "cleared", "completed", "rejected"].includes(x.stage) &&
+            !["scheduled", "cleared", "completed", "rejected", "cancelled"].includes(x.stage) &&
             plateKey(x.plate) === plateKey(plate),
         )
       )
@@ -1112,6 +1117,19 @@ export function applyCommand(
       text = "Arrival recorded · " + ticket(v);
       break;
     }
+    case "cancel_delivery":
+      allowed("scheduled");
+      if (!cmd.reason?.trim()) throw new Error("Enter the reason for rejecting this delivery.");
+      v.stage = "cancelled";
+      v.cancelReason = cmd.reason.trim();
+      text = "Delivery rejected before check-in: " + v.cancelReason;
+      break;
+    case "reinstate":
+      allowed("cancelled");
+      v.stage = "scheduled";
+      v.cancelReason = undefined;
+      text = "Rejected delivery reinstated · ready to check in";
+      break;
     case "call":
       allowed("waiting");
       if (s.visits.some((x) => x.plant === v.plant && x.stage === "called"))
@@ -1287,15 +1305,19 @@ export function applyCommand(
       break;
     case "rescale":
       allowed("rejected");
-      if (!canApprove(actor, v))
-        throw new Error("Only an authorized supervisor can send a rejected delivery back for re-scaling.");
-      v.readings = [];
+      if (!canOperate(actor, v))
+        throw new Error("You are not authorized to send this delivery back for re-scaling.");
+      // Keep the initial truck weight; only the product weighing(s) are repeated.
+      v.readings = v.readings.filter((r) => !r.ticketId).slice(0, 1);
       v.result = null;
       v.decision = null;
       v.activeTicket = 0;
       v.productTickets = v.productTickets.map((pt) => ({ ...pt, result: null }));
-      v.stage = "first_weigh";
-      text = "Sent back to weighbridge for re-scaling";
+      if (v.direction === "outbound") v.grossWeightCheck = undefined;
+      v.stage = v.readings.length ? "second_weigh" : "first_weigh";
+      text = v.readings.length
+        ? "Sent back to weighbridge for re-scaling · initial truck weight kept, repeat the product weighing"
+        : "Sent back to weighbridge for re-scaling";
       break;
     case "complete":
       allowed("cleared");
@@ -1362,6 +1384,8 @@ export function driverView(
       "Your delivery has been cleared. Proceed to the gate for exit processing.",
     rejected:
       "The delivery has been rejected. Contact the gate operator for instructions.",
+    cancelled:
+      "This delivery was rejected before check-in. Contact the gate operator for instructions.",
     completed:
       "Gate exit has been recorded. Your delivery process is complete.",
   };

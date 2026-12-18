@@ -22,6 +22,7 @@ function statusText(state: ReturnType<typeof boardState>, visit: Visit) {
     case "approval": return configured ?? "Awaiting supervisor approval";
     case "cleared": return "Cleared - proceed to exit";
     case "rejected": return "Rejected - contact gate";
+    case "cancelled": return "Rejected before check-in";
     case "completed": return "Completed";
   }
 }

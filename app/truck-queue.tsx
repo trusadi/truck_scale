@@ -81,6 +81,8 @@ import { PLANTS } from "@/lib/truck-queue";
 import { parseInboundWorkbook, type InboundImportRow } from "@/lib/inbound-xlsx";
 import {
   canApprove,
+  canOperate,
+  MAX_RECIPIENTS_PER_SITE,
   clock,
   currentProcessStep,
   kg,
@@ -143,7 +145,7 @@ const statusClass = (v: Visit) =>
     ? "status-sent"
     : ["approval", "held"].includes(v.stage)
       ? "status-held"
-      : v.stage === "rejected"
+      : ["rejected", "cancelled"].includes(v.stage)
         ? "status-rejected"
         : ["called", "first_weigh", "second_weigh"].includes(v.stage)
           ? "status-called"
@@ -520,8 +522,9 @@ function generateEntryExitPassHtml(
         else disposition = "CLAIMS TO HAULER";
       }
     } else if (isRmInbound) {
+      // Any overage (positive variance) is cleared; a shortage beyond the 0.2% allowance is a claim.
       const av = visit.result.expected * 0.002;
-      disposition = Math.abs(visit.result.variance) > av + 0.000001 ? "CLAIMS TO HAULER" : "CLEARED";
+      disposition = visit.result.variance > 0 || Math.abs(visit.result.variance) <= av + 0.000001 ? "CLEARED" : "CLAIMS TO HAULER";
     } else {
       if (visit.decision?.outcome === "approved" || visit.result.within) disposition = "CLEARED";
       else if (visit.result.variance < 0) disposition = "UNDERWEIGHT";
@@ -713,7 +716,7 @@ export default function TruckQueue({ today }: { today: string }) {
     [notifyRecipient, setNotifyRecipient] = useState(""),
     [notifyRemarks, setNotifyRemarks] = useState("");
   const [dialog, setDialog] = useState<{
-      kind: "checkin" | "hold";
+      kind: "checkin" | "hold" | "cancel_delivery";
       id: string;
     } | null>(null),
     [form, setForm] = useState({
@@ -955,9 +958,10 @@ export default function TruckQueue({ today }: { today: string }) {
               "held",
               "completed",
               "rejected",
+              "cancelled",
             ].includes(v.stage)) ||
           (filter === "completed" &&
-            ["completed", "rejected"].includes(v.stage))) &&
+            ["completed", "rejected", "cancelled"].includes(v.stage))) &&
         (queueType === "return" || orderType === "all" || v.lines.some((l) => l.type === orderType)) &&
         [
           v.plate,
@@ -2146,13 +2150,13 @@ export default function TruckQueue({ today }: { today: string }) {
                           </div>
                           <ProductTicketList visit={review} state={state} />
                           <WeightResult visit={review} state={state} />
-                          {review.stage === "rejected" && canApprove(state.actor, review) && (
+                          {review.stage === "rejected" && canOperate(state.actor, review) && (
                             <section className="decision-panel">
                               <div className="aside-heading">
                                 <h3><RefreshCw size={19} /> Re-scale</h3>
                               </div>
                               <p className="small-description">
-                                Send the truck back to the weighbridge for a new weighing. All previous readings and the rejection decision will be cleared.
+                                Send the truck back to the weighbridge to repeat the product weighing. The initial truck weight is kept; the product weighing readings and the rejection decision will be cleared.
                               </p>
                               <button
                                 className="btn btn-outline"
@@ -2476,6 +2480,30 @@ export default function TruckQueue({ today }: { today: string }) {
                     onClick={() => openCheck(selected)}
                   >
                     Check in truck
+                  </button>
+                )}
+                {selected.stage === "scheduled" && (
+                  <button
+                    className="btn btn-outline"
+                    disabled={busy}
+                    onClick={() => {
+                      setDialog({ kind: "cancel_delivery", id: selected.id });
+                      setForm({ plate: "", driver: "", carrier: "", reason: "" });
+                      setDetail("");
+                    }}
+                  >
+                    Reject delivery
+                  </button>
+                )}
+                {selected.stage === "cancelled" && (
+                  <button
+                    className="btn btn-primary"
+                    disabled={busy}
+                    onClick={() =>
+                      void run({ kind: "reinstate", id: selected.id }, "Delivery reinstated; it can be checked in")
+                    }
+                  >
+                    Check in back
                   </button>
                 )}
                 {state && (
@@ -2943,12 +2971,16 @@ export default function TruckQueue({ today }: { today: string }) {
             <DialogTitle>
               {dialog?.kind === "checkin"
                 ? "Check in truck"
-                : "Place truck on hold"}
+                : dialog?.kind === "cancel_delivery"
+                  ? "Reject delivery"
+                  : "Place truck on hold"}
             </DialogTitle>
             <DialogDescription>
               {dialog?.kind === "checkin"
                 ? "Record the arriving truck. A queue number will be assigned automatically."
-                : "Record why the truck cannot continue. Arrival priority is retained."}
+                : dialog?.kind === "cancel_delivery"
+                  ? "Record why this scheduled delivery is rejected before check-in. It can be checked in back later."
+                  : "Record why the truck cannot continue. Arrival priority is retained."}
             </DialogDescription>
           </DialogHeader>
           <form
@@ -2971,7 +3003,9 @@ export default function TruckQueue({ today }: { today: string }) {
                   },
                   dialog.kind === "checkin"
                     ? "Truck checked in"
-                    : "Truck placed on hold",
+                    : dialog.kind === "cancel_delivery"
+                      ? "Delivery rejected"
+                      : "Truck placed on hold",
                 ))
               )
                 setDialog(null);
@@ -3034,7 +3068,7 @@ export default function TruckQueue({ today }: { today: string }) {
               </>
             ) : (
               <label>
-                Hold reason
+                {dialog?.kind === "cancel_delivery" ? "Reason for rejecting" : "Hold reason"}
                 <textarea
                   required
                   value={form.reason}
@@ -4326,7 +4360,7 @@ function RecipientsPanel({
         <CollapsibleContent>
           <p className="small-description">
             Who receives weight-exception e-mail notifications, maintained
-            per site and delivery direction. Add up to 3 recipients per site;
+            per site and delivery direction. Add up to {MAX_RECIPIENTS_PER_SITE} recipients per site;
             matching recipients receive the email. Separate from sign-in accounts.
           </p>
           <div className="supervisor-list">
@@ -4409,7 +4443,7 @@ function RecipientsPanel({
               <button
                 className="btn btn-outline"
                 disabled={
-                  state.supervisors.length >= 3 ||
+                  state.supervisors.filter((x) => x.plant === plant).length >= MAX_RECIPIENTS_PER_SITE ||
                   !name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
                 }
                 onClick={async () => {
@@ -4435,7 +4469,7 @@ function RecipientsPanel({
                 Add recipient
               </button>
               <p className="capture-note">
-                {state.supervisors.length} recipient{state.supervisors.length !== 1 ? "s" : ""} configured (max 3 per site). Added
+                {state.supervisors.length} recipient{state.supervisors.length !== 1 ? "s" : ""} configured (max {MAX_RECIPIENTS_PER_SITE} per site). Added
                 recipients are notified for matching site and direction; this
                 does not create a sign-in account.
               </p>

@@ -332,7 +332,7 @@ test("outbound weighs empty first and clears a delivery within tolerance", () =>
   assert.equal(s.notifications.length, 0);
 });
 
-test("rejected deliveries can only be re-scaled by a supervisor, which clears all weights", () => {
+test("rejected deliveries can be re-scaled by an operator for their site, but not by a planner, which keeps the initial truck weight and clears the product weighing", () => {
   const v = makeVisit({ stage: "first_weigh" });
   let s = stateWith(v);
   s = capture(s, v.id, 30000);
@@ -343,17 +343,57 @@ test("rejected deliveries can only be re-scaled by a supervisor, which clears al
   assert.equal(find(s, v.id).stage, "rejected");
   assert.throws(() => run(s, { kind: "complete", id: v.id }), /current process step/);
   assert.throws(
-    () => run(s, { kind: "rescale", id: v.id }, person("operator", "PAG", "both")),
-    /authorized supervisor/,
+    () => run(s, { kind: "rescale", id: v.id }, person("planner", "PAG", "both")),
+    /not authorized/,
   );
-  s = run(s, { kind: "rescale", id: v.id }, person("supervisor", "PAG", "inbound"));
+  assert.throws(
+    () => run(s, { kind: "rescale", id: v.id }, person("operator", "CEB", "both")),
+    /not authorized/,
+  );
+  s = run(s, { kind: "rescale", id: v.id }, person("operator", "PAG", "inbound"));
   const visit = find(s, v.id);
-  assert.equal(visit.stage, "first_weigh");
-  assert.deepEqual(visit.readings, []);
+  assert.equal(visit.stage, "second_weigh");
+  assert.equal(visit.readings.length, 1);
+  assert.equal(visit.readings[0].kg, 30000);
   assert.equal(visit.result, null);
   assert.equal(visit.decision, null);
   assert.equal(visit.activeTicket, 0);
   assert.ok(visit.productTickets.every((item) => item.result === null));
+  // Only the product weighing is repeated, and it is judged against the kept initial weight.
+  s = capture(s, v.id, 20000);
+  assert.equal(find(s, v.id).result.net, 10000);
+  assert.equal(find(s, v.id).readings.length, 2);
+});
+
+test("a scheduled delivery can be rejected before check-in and checked in back", () => {
+  const v = makeVisit({ stage: "scheduled" });
+  let s = stateWith(v);
+  assert.throws(() => run(s, { kind: "cancel_delivery", id: v.id, reason: "  " }), /reason/);
+  assert.throws(() => run(s, { kind: "cancel_delivery", id: v.id, reason: "No show" }, person("operator", "CEB", "both")), /not authorized/);
+  s = run(s, { kind: "cancel_delivery", id: v.id, reason: "Supplier cancelled" });
+  assert.equal(find(s, v.id).stage, "cancelled");
+  assert.equal(find(s, v.id).cancelReason, "Supplier cancelled");
+  assert.throws(() => checkin(s, v.id, "ABC 1234"), /current process step/);
+  assert.throws(() => run(s, { kind: "cancel_delivery", id: v.id, reason: "Again" }), /current process step/);
+  s = run(s, { kind: "reinstate", id: v.id });
+  assert.equal(find(s, v.id).stage, "scheduled");
+  assert.equal(find(s, v.id).cancelReason, undefined);
+  s = checkin(s, v.id, "ABC 1234");
+  assert.equal(find(s, v.id).stage, "waiting");
+  // Once checked in it can no longer be rejected this way.
+  assert.throws(() => run(s, { kind: "cancel_delivery", id: v.id, reason: "Late" }), /current process step/);
+  assert.throws(() => run(s, { kind: "reinstate", id: v.id }), /current process step/);
+});
+
+test("at most five notification recipients are allowed per site", () => {
+  const admin = { ...person("admin", "ALL", "both"), isAdmin: true };
+  let s = stateWith(makeVisit());
+  const add = (n, plant) =>
+    run(s, { kind: "add_recipient", email: `r${n}@x.com`, name: "R" + n, recipientPlant: plant, recipientDirection: "both" }, admin);
+  for (let n = 1; n <= 5; n++) s = add(n, "PAG");
+  assert.throws(() => add(6, "PAG"), /maximum of 5/);
+  s = add(7, "CEB"); // another site is counted separately
+  assert.equal(s.supervisors.filter((x) => x.plant === "PAG").length, 5);
 });
 
 test("weight capture validates the reading and the expected weight; direct deliveries take their own net", () => {
