@@ -6,7 +6,7 @@ import { opsDb, scaleDevicePlant } from "@/lib/operations-store";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// GET — returns all device readings; requires a logged-in operator session
+// GET — returns the current device readings (stale ones are left out); requires a logged-in operator session
 export async function GET(request: Request) {
   try {
     const actor = await identity(request);
@@ -18,7 +18,7 @@ export async function GET(request: Request) {
       ? readings.filter((r) => r.plant && r.plant.toUpperCase() === plantFilter)
       : readings;
     return Response.json({
-      readings: filtered.map((r) => ({ ...r, stale: isStale(r) })),
+      readings: filtered.filter((r) => !isStale(r)),
     });
   } catch (e) {
     return apiError(e);

@@ -734,7 +734,7 @@ export default function TruckQueue({ today }: { today: string }) {
     [weight, setWeight] = useState(""),
     [manualReason, setManualReason] = useState("");
   const [decisionReason, setDecisionReason] = useState("");
-  type ScaleDeviceReading = { weightKg: number; unit: string; deviceId: string; receivedAt: string; stale: boolean; plant?: string };
+  type ScaleDeviceReading = { weightKg: number; unit: string; deviceId: string; receivedAt: string; plant?: string };
   const [scaleReadings, setScaleReadings] = useState<ScaleDeviceReading[]>([]);
   const [selectedDevice, setSelectedDevice] = useState("");
   const initialized = useRef(false),
@@ -1920,7 +1920,7 @@ export default function TruckQueue({ today }: { today: string }) {
                                       scaleReadings.map((r) => (
                                         <label
                                           key={(r.plant ?? "") + "-" + r.deviceId}
-                                          className={`scale-device-option${selectedDevice === r.deviceId ? " selected" : ""}${r.stale ? " stale" : ""}`}
+                                          className={`scale-device-option${selectedDevice === r.deviceId ? " selected" : ""}`}
                                           style={{ display: "flex", alignItems: "center", gap: "10px" }}
                                         >
                                           <input
@@ -1935,7 +1935,7 @@ export default function TruckQueue({ today }: { today: string }) {
                                             {r.weightKg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg
                                           </span>
                                           <span className="device-age">
-                                            {r.stale ? "⚠ stale" : `${Math.round((Date.now() - Date.parse(r.receivedAt)) / 1000)}s ago`}
+                                            {`${Math.round((Date.now() - Date.parse(r.receivedAt)) / 1000)}s ago`}
                                           </span>
                                         </label>
                                       ))

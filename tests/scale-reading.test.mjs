@@ -6,13 +6,13 @@ import ts from "typescript";
 const uri = (text) => "data:text/javascript;base64," + Buffer.from(text).toString("base64");
 const bridge = uri(`
   export const checkApiKey = () => { if (globalThis.badKey) throw Object.assign(new Error("Invalid or missing API key."), { status: 401 }); };
-  export const isStale = () => false;
-  export const getAllScaleReadings = async () => [];
+  export const isStale = (reading) => !!reading.old;
+  export const getAllScaleReadings = async () => globalThis.readings ?? [];
   export const saveScaleReading = async (reading) => { globalThis.savedReading = reading; };
 `);
 const server = uri(`
   export class HttpError extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
-  export const identity = async () => ({});
+  export const identity = async () => ({ isAdmin: true });
   export const apiError = (e) => Response.json({ error: e.message }, { status: e.status ?? 503 });
 `);
 const store = uri(`
@@ -97,4 +97,10 @@ test("a wrong API key is 401 and a malformed request is 400, not 503", async () 
   assert.equal(badUnit.status, 400);
   const badJson = await route.POST(new Request("http://localhost/api/scale-reading", { method: "POST", body: "{nope" }));
   assert.equal(badJson.status, 400);
+});
+
+test("stale readings are not returned to the weighing screen", async () => {
+  globalThis.readings = [{ deviceId: "FRESH", plant: "PAG" }, { deviceId: "OLD", plant: "PAG", old: true }];
+  const body = await (await route.GET(new Request("http://localhost/api/scale-reading"))).json();
+  assert.deepEqual(body.readings.map((r) => r.deviceId), ["FRESH"]);
 });
