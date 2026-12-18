@@ -146,7 +146,7 @@ export type Visit = {
   token: string;
   tokenExpires: string;
   events: Event[];
-  printDefaults?: { drNo: string; invoice: string; quantities: string[]; packagingWeights?: string[] };
+  printDefaults?: { drNo: string; invoice: string; quantities: string[]; packagingWeights?: string[]; totalPackagingKg?: string };
   version?: number;
 };
 export type Supervisor = {
@@ -455,11 +455,14 @@ export function compareWeight(
 // Packaging kg for one product line: bags x kg per bag (saved override, else the catalogue value); 0 when unknown.
 export function packagingKgFor(
   state: Pick<Operations, "sites" | "materialCatalog">,
-  visit: Pick<Visit, "plant" | "printDefaults">,
+  visit: Pick<Visit, "plant" | "printDefaults" | "productTickets">,
   line: { material: string },
   index: number,
 ) {
   if (!state.sites.find((site) => site.id === visit.plant)?.netOfPackaging) return 0;
+  // Assorted loads (a single product ticket) may state the total packaging weight directly; it replaces bags x kg per bag.
+  const total = Number(visit.printDefaults?.totalPackagingKg);
+  if (visit.productTickets.length === 1 && total > 0) return Math.round(total * 100) / 100;
   const catalogKg = (state.materialCatalog ?? []).find((m) => m.code.toUpperCase() === line.material.toUpperCase())?.packagingWeight ?? 0;
   const override = Number(visit.printDefaults?.packagingWeights?.[index]);
   const perUnit = override > 0 ? override : catalogKg;
@@ -798,6 +801,7 @@ export type Command = {
   invoice?: string;
   quantities?: string[];
   packagingWeights?: string[];
+  totalPackagingKg?: string;
 };
 export function operationalDatePHT(iso: string): string {
   // Operational day rolls at 06:00 PHT — arrivals before 06:00 belong to the previous calendar day
@@ -1060,6 +1064,7 @@ export function applyCommand(
       invoice: (cmd.invoice ?? "").trim(),
       quantities: cmd.quantities ?? [],
       packagingWeights: cmd.packagingWeights ?? [],
+      ...((cmd.totalPackagingKg ?? "").trim() ? { totalPackagingKg: (cmd.totalPackagingKg ?? "").trim() } : {}),
     };
     return s;
   }
@@ -1222,12 +1227,15 @@ export function applyCommand(
         if (!product || product.result)
           throw new Error("Select an incomplete product weighing ticket.");
         // Bags typed on the weighing screen travel with the capture so the tolerance uses them even if not saved separately.
-        if (cmd.quantities || cmd.packagingWeights)
+        if (cmd.quantities || cmd.packagingWeights || cmd.totalPackagingKg !== undefined)
           v.printDefaults = {
             drNo: v.printDefaults?.drNo ?? "",
             invoice: v.printDefaults?.invoice ?? "",
             quantities: cmd.quantities ?? v.printDefaults?.quantities ?? [],
             packagingWeights: cmd.packagingWeights ?? v.printDefaults?.packagingWeights ?? [],
+            ...((cmd.totalPackagingKg ?? v.printDefaults?.totalPackagingKg ?? "").trim()
+              ? { totalPackagingKg: (cmd.totalPackagingKg ?? v.printDefaults?.totalPackagingKg ?? "").trim() }
+              : {}),
           };
         const previous = v.readings.at(-1)!;
         const gross = v.direction === "inbound" ? previous.kg : r.kg,

@@ -194,7 +194,7 @@ function WeightResult({
 }: {
   visit: Visit;
   state: Workspace;
-  draft?: { quantities: string[]; packagingWeights: string[] };
+  draft?: { quantities: string[]; packagingWeights: string[]; totalPackagingKg?: string };
 }) {
   const r = visit.result;
   const packagingActive = !!state.sites.find((site) => site.id === visit.plant)?.netOfPackaging;
@@ -203,7 +203,7 @@ function WeightResult({
     packagingWeights: visit.printDefaults?.packagingWeights ?? [],
   };
   const perProduct = visit.productTickets.map((ticket, index) =>
-    netOfPackagingFor(ticket, index, ticket.result ?? (visit.productTickets.length === 1 ? r : null), packaging, packagingActive, state.materialCatalog ?? []),
+    netOfPackagingFor(ticket, index, ticket.result ?? (visit.productTickets.length === 1 ? r : null), packaging, packagingActive, state.materialCatalog ?? [], visit.productTickets.length === 1),
   );
   // The saved result is what the tolerance was checked on, so show it; before that, preview from the typed values.
   const netOfPkgTotal = r?.packagingKg
@@ -337,7 +337,7 @@ function ProductTicketList({
   visit: Visit;
   state: Workspace;
   // Live bag and packaging inputs on the weighing screen; saved values are used when omitted.
-  draft?: { quantities: string[]; packagingWeights: string[] };
+  draft?: { quantities: string[]; packagingWeights: string[]; totalPackagingKg?: string };
 }) {
   const complete = visit.productTickets.filter((item) => item.result).length;
   const packagingActive = !!state.sites.find((site) => site.id === visit.plant)?.netOfPackaging;
@@ -389,7 +389,7 @@ function ProductTicketList({
                   <>
                     <strong>{kg(item.result.net)} kg</strong>
                     {(() => {
-                      const netOfPkg = netOfPackagingFor(item, index, item.result, packaging, packagingActive, state.materialCatalog ?? []);
+                      const netOfPkg = netOfPackagingFor(item, index, item.result, packaging, packagingActive, state.materialCatalog ?? [], visit.productTickets.length === 1);
                       if (netOfPkg === null) return null;
                       const diff = netOfPkg - item.line.quantity;
                       return (
@@ -445,6 +445,7 @@ type PrintDraft = {
   invoice: string;
   quantities: string[];
   packagingWeights: string[]; // per-line override in kg/unit; blank = use catalogue
+  totalPackagingKg?: string; // assorted loads (one product ticket): total packaging kg, replaces bags x kg per bag
 };
 
 // Net weight minus the packaging (quantity x kg per unit). Shared by the printed pass and the weighing screen
@@ -453,10 +454,13 @@ function netOfPackagingFor(
   ticket: Visit["productTickets"][number],
   index: number,
   result: { net: number } | null | undefined,
-  draft: { quantities: string[]; packagingWeights?: string[] },
+  draft: { quantities: string[]; packagingWeights?: string[]; totalPackagingKg?: string },
   active: boolean,
   materialCatalog: { code: string; packagingWeight?: number }[],
+  singleTicket = false,
 ): number | null {
+  const totalKg = Number(draft.totalPackagingKg);
+  if (active && result && singleTicket && totalKg > 0) return result.net - Math.round(totalKg * 100) / 100;
   const catalogPkgKg = materialCatalog.find((m) => m.code.toUpperCase() === ticket.line.material.toUpperCase())?.packagingWeight ?? 0;
   const overridePkg = draft.packagingWeights?.[index];
   const pkgKgPerUnit = overridePkg !== undefined && overridePkg !== "" && Number(overridePkg) > 0
@@ -577,7 +581,7 @@ function generateEntryExitPassHtml(
     const expected = fmtKg(tkt.line.quantity);
     const grossAt  = grossReading ? fmtDT(grossReading.at) : "";
     const tareAt   = tareReading  ? fmtDT(tareReading.at)  : "";
-    const netOfPkg = netOfPackagingFor(tkt, i, r, draft, netOfPackagingActive, materialCatalog);
+    const netOfPkg = netOfPackagingFor(tkt, i, r, draft, netOfPackagingActive, materialCatalog, visit.productTickets.length === 1);
     const netOfPkgStr = netOfPkg !== null ? fmtKg(netOfPkg) : "";
     const diffVal = r
       ? netOfPkg !== null
@@ -698,6 +702,7 @@ export default function TruckQueue({ today }: { today: string }) {
   const [printSaving, setPrintSaving] = useState(false);
   const [weighBags, setWeighBags] = useState<string[]>([]);
   const [weighPkgWeights, setWeighPkgWeights] = useState<string[]>([]);
+  const [weighTotalPkg, setWeighTotalPkg] = useState("");
   const [weighPrintSaving, setWeighPrintSaving] = useState(false);
   const [plant, setPlant] = useState(""),
     [date, setDate] = useState(today),
@@ -811,6 +816,7 @@ export default function TruckQueue({ today }: { today: string }) {
     if (!weighing) return;
     setWeighBags(weighing.lines.map((_, i) => weighing.printDefaults?.quantities[i] ?? ""));
     setWeighPkgWeights(weighing.lines.map((_, i) => weighing.printDefaults?.packagingWeights?.[i] ?? ""));
+    setWeighTotalPkg(weighing.printDefaults?.totalPackagingKg ?? "");
   }, [weighing?.id]);
 
   // Poll scale readings while "Connected weighbridge" is selected
@@ -1718,7 +1724,7 @@ export default function TruckQueue({ today }: { today: string }) {
                               </div>
                             </section>
                           )}
-                          <ProductTicketList visit={weighing} state={state} draft={{ quantities: weighBags, packagingWeights: weighPkgWeights }} />
+                          <ProductTicketList visit={weighing} state={state} draft={{ quantities: weighBags, packagingWeights: weighPkgWeights, totalPackagingKg: weighTotalPkg }} />
                           {weighing.lines.length > 0 && (
                             <section className="capture-panel">
                               <div className="scale-display">
@@ -1764,6 +1770,23 @@ export default function TruckQueue({ today }: { today: string }) {
                                     </div>
                                   );
                                 })}
+                                {weighing.productTickets.length === 1 && (
+                                  <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 8 }}>
+                                    <span style={{ flex: 1, fontSize: ".9rem", color: "#304c53" }}>
+                                      <strong>Total packaging weight (kg)</strong>
+                                      <small style={{ display: "block", color: "#7a9080" }}>For assorted loads. When filled, it replaces bags × packaging weight: net of packaging = net − this value.</small>
+                                    </span>
+                                    <input
+                                      style={{ width: 130, textAlign: "right", border: "1px solid #d6dfe1", borderRadius: 5, padding: "6px 10px", fontSize: ".9rem", color: "#304c53", background: "white" }}
+                                      type="number"
+                                      min="0"
+                                      step="0.01"
+                                      placeholder="kg"
+                                      value={weighTotalPkg}
+                                      onChange={e => setWeighTotalPkg(e.target.value)}
+                                    />
+                                  </div>
+                                )}
                               </div>
                               <button
                                 className="btn btn-outline"
@@ -1783,6 +1806,7 @@ export default function TruckQueue({ today }: { today: string }) {
                                         invoice: weighing.printDefaults?.invoice ?? "",
                                         quantities: weighBags,
                                         packagingWeights: weighPkgWeights,
+                                        totalPackagingKg: weighing.productTickets.length === 1 ? weighTotalPkg : "",
                                       }),
                                     });
                                     await refresh();
@@ -1934,7 +1958,7 @@ export default function TruckQueue({ today }: { today: string }) {
                                           id: weighing.id,
                                           source,
                                           ...(weighing.stage === "second_weigh"
-                                            ? { quantities: weighBags, packagingWeights: weighPkgWeights }
+                                            ? { quantities: weighBags, packagingWeights: weighPkgWeights, ...(weighing.productTickets.length === 1 ? { totalPackagingKg: weighTotalPkg } : {}) }
                                             : {}),
                                           ...(source === "manual"
                                             ? {
@@ -2004,7 +2028,7 @@ export default function TruckQueue({ today }: { today: string }) {
                               </div>
                             </section>
                           )}
-                          <WeightResult visit={weighing} state={state} draft={{ quantities: weighBags, packagingWeights: weighPkgWeights }} />
+                          <WeightResult visit={weighing} state={state} draft={{ quantities: weighBags, packagingWeights: weighPkgWeights, totalPackagingKg: weighTotalPkg }} />
                           {weighing.stage === "approval" && (
                             <div className="workflow-callout">
                               <ShieldCheck size={22} />
@@ -2052,6 +2076,7 @@ export default function TruckQueue({ today }: { today: string }) {
                                 invoice: weighing.printDefaults?.invoice ?? "",
                                 quantities: weighing.lines.map((_, i) => weighing.printDefaults?.quantities[i] ?? ""),
                                 packagingWeights: weighing.lines.map((_, i) => weighing.printDefaults?.packagingWeights?.[i] ?? ""),
+                                totalPackagingKg: weighing.printDefaults?.totalPackagingKg ?? "",
                               })}
                             >
                               <Printer size={18} /> Print Entry/Exit Pass
@@ -2357,6 +2382,7 @@ export default function TruckQueue({ today }: { today: string }) {
                                   invoice: v.printDefaults?.invoice ?? "",
                                   quantities: v.lines.map((_, i) => v.printDefaults?.quantities[i] ?? ""),
                                   packagingWeights: v.lines.map((_, i) => v.printDefaults?.packagingWeights?.[i] ?? ""),
+                                  totalPackagingKg: v.printDefaults?.totalPackagingKg ?? "",
                                 })}
                               >
                                 <Printer size={17} /> Print Entry/Exit Pass
@@ -2747,6 +2773,7 @@ export default function TruckQueue({ today }: { today: string }) {
                             invoice: printDraft.invoice,
                             quantities: printDraft.quantities,
                             packagingWeights: printDraft.packagingWeights,
+                            totalPackagingKg: printDraft.totalPackagingKg ?? "",
                           }),
                         });
                       } finally {

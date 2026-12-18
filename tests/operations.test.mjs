@@ -111,6 +111,18 @@ const capture = (s, id, kg, actor = owner) =>
 const checkin = (s, id, plate, now = at) =>
   run(s, { kind: "checkin", id, plate, driver: "Driver" }, owner, now);
 
+test("a total packaging weight on a single-ticket visit replaces bags x packaging weight", () => {
+  const site = { sites: [{ id: "PAG", company: "C", label: "P", netOfPackaging: true }], materialCatalog: [{ code: "M1", packagingWeight: 0.5 }] };
+  const mk = (printDefaults, tickets = 1) => ({ plant: "PAG", printDefaults, productTickets: Array(tickets).fill({}) });
+  const base = { drNo: "", invoice: "", quantities: ["380"], packagingWeights: [""] };
+  assert.equal(model.packagingKgFor(site, mk(base), { material: "M1" }, 0), 190);
+  assert.equal(model.packagingKgFor(site, mk({ ...base, totalPackagingKg: "250.5" }), { material: "M1" }, 0), 250.5);
+  assert.equal(model.packagingKgFor(site, mk({ ...base, totalPackagingKg: "250.5" }, 2), { material: "M1" }, 0), 190); // only for a single ticket
+  assert.equal(model.packagingKgFor(site, mk({ ...base, quantities: [], totalPackagingKg: "300" }), { material: "M1" }, 0), 300); // no bags needed
+  assert.equal(model.packagingKgFor(site, mk({ ...base, totalPackagingKg: "0" }), { material: "M1" }, 0), 190);
+  assert.equal(model.packagingKgFor({ ...site, sites: [{ ...site.sites[0], netOfPackaging: false }] }, mk({ ...base, totalPackagingKg: "300" }), { material: "M1" }, 0), 0);
+});
+
 test("tolerance uses net of packaging when packaging weight is passed", () => {
   const rule = { unit: "kg", shortage: 50, excess: 50, version: 1 };
   // net 10,200 is outside +-50 of 10,000, but 10,200 - 190 packaging = 10,010 is inside.
@@ -122,7 +134,7 @@ test("tolerance uses net of packaging when packaging weight is passed", () => {
   assert.equal(r.packagingKg, 190);
   assert.equal(model.compareWeight(20200, 10000, 10000, rule, at, 0).packagingKg, undefined);
   const site = { sites: [{ id: "PAG", company: "C", label: "P", netOfPackaging: true }], materialCatalog: [{ code: "M1", packagingWeight: 0.5 }] };
-  const visit = { plant: "PAG", printDefaults: { drNo: "", invoice: "", quantities: ["380"], packagingWeights: [""] } };
+  const visit = { plant: "PAG", productTickets: [{}], printDefaults: { drNo: "", invoice: "", quantities: ["380"], packagingWeights: [""] } };
   assert.equal(model.packagingKgFor(site, visit, { material: "m1" }, 0), 190);
   assert.equal(model.packagingKgFor({ ...site, sites: [{ ...site.sites[0], netOfPackaging: false }] }, visit, { material: "M1" }, 0), 0);
 });

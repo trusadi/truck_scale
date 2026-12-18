@@ -120,6 +120,7 @@ const schema = z
     invoice: z.string().max(50).optional(),
     quantities: z.array(z.string().max(20)).max(50).optional(),
     packagingWeights: z.array(z.string().max(20)).max(50).optional(),
+    totalPackagingKg: z.string().max(20).optional(),
     notifyRecipient: z.string().trim().toLowerCase().email().max(200).optional(),
     notifyRemarks: z.string().trim().max(1000).optional(),
   })
