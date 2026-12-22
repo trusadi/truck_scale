@@ -1143,11 +1143,9 @@ export default function TruckQueue({ today }: { today: string }) {
                         }
                       }}
                     />
-                    {state.actor.role !== "guard" && (
-                      <button className="btn btn-outline" onClick={() => importInput.current?.click()} disabled={importBusy}>
-                        <Upload size={16} /> Upload {queueType === "return" ? "Return Delivery" : queueType === "outbound" ? "outbound" : "inbound"} Excel
-                      </button>
-                    )}
+                    <button className="btn btn-outline" onClick={() => importInput.current?.click()} disabled={importBusy}>
+                      <Upload size={16} /> Upload {queueType === "return" ? "Return Delivery" : queueType === "outbound" ? "outbound" : "inbound"} Excel
+                    </button>
                     <button className="btn btn-outline" onClick={() => { const f = blankManualForm(); setManualForm({ ...f, docType: queueType === "outbound" ? "DO" : "PO" }); setShowManualEntry(true); }} disabled={importBusy}>
                       <Plus size={16} /> Manual entry
                     </button>
