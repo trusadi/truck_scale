@@ -2629,7 +2629,7 @@ export default function TruckQueue({ today }: { today: string }) {
                   "second_weigh",
                   "handling",
                   "cleared",
-                ].includes(selected.stage) && (
+                ].includes(selected.stage) && state?.actor.role !== "guard" && (
                   <button
                     className="btn btn-primary"
                     onClick={() => weigh(selected)}

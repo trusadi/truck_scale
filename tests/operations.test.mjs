@@ -529,3 +529,12 @@ test("tracking passes expose only driver progress, expire and rotate", async () 
   assert.ok(QRCode.create(url, { errorCorrectionLevel: "M" }).modules.size > 21);
   assert.match(await QRCode.toString(url, { type: "svg", margin: 4 }), /<path/);
 });
+
+test("a gate guard cannot use the weighing screen", () => {
+  const v = makeVisit({ stage: "first_weigh" });
+  const s = stateWith(v);
+  const guard = person("guard", "PAG", "both");
+  assert.throws(() => capture(s, v.id, 30000, guard), /weighing screen/);
+  assert.throws(() => run(s, { kind: "save_print_draft", id: v.id }, guard), /weighing screen/);
+  assert.equal(find(capture(s, v.id, 30000), v.id).stage, "handling");
+});

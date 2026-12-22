@@ -390,6 +390,9 @@ export const canApprove = (actor: Actor, v: Pick<Visit, "plant" | "direction" | 
   actor.isAdmin || (actor.role === "supervisor" && matchScope(actor, v));
 export const canOperate = (actor: Actor, v: Pick<Visit, "plant" | "direction" | "lines">) =>
   actor.isAdmin || (actor.role !== "planner" && matchScope(actor, v));
+// The weighing screen (capturing weights, re-scaling, print drafts) is not for planners or gate guards.
+export const canWeigh = (actor: Actor, v: Pick<Visit, "plant" | "direction" | "lines">) =>
+  canOperate(actor, v) && (actor.isAdmin || actor.role !== "guard");
 export function nextWaiting(
   state: Operations,
   plant: string,
@@ -1058,7 +1061,7 @@ export function applyCommand(
   if (cmd.kind === "save_print_draft") {
     const v = s.visits.find((v) => v.id === cmd.id);
     if (!v) throw new Error("Delivery was not found.");
-    if (!canOperate(actor, v)) throw new Error("You are not authorized for this site and delivery direction.");
+    if (!canWeigh(actor, v)) throw new Error("You are not authorized to use the weighing screen.");
     v.printDefaults = {
       drNo: (cmd.drNo ?? "").trim(),
       invoice: (cmd.invoice ?? "").trim(),
@@ -1074,6 +1077,8 @@ export function applyCommand(
     throw new Error(
       "You are not authorized for this site and delivery direction.",
     );
+  if ((cmd.kind === "capture" || cmd.kind === "rescale") && !canWeigh(actor, v))
+    throw new Error("You are not authorized to use the weighing screen.");
   let text = "";
   const allowed = (...stages: Stage[]) => {
     if (!stages.includes(v.stage))
