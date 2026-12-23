@@ -56,6 +56,8 @@ const schema = z.object({
   plant: z.string().min(1).max(10).regex(/^[A-Za-z0-9]+$/),
   deliveryType: z.enum(["inbound", "outbound", "return"]),
   rows: z.array(rowSchema).min(1).max(500),
+  // How the rows were entered: Excel files cannot be uploaded by gate guards, manual entry can.
+  entry: z.enum(["excel", "manual"]).default("excel"),
 }).strict();
 
 export async function POST(request: Request) {
@@ -66,6 +68,8 @@ export async function POST(request: Request) {
     const raw = await request.text();
     if (raw.length > 500000) throw new HttpError("The upload is too large.", 413);
     const input = schema.parse(JSON.parse(raw));
+    if (actor.role === "guard" && input.entry !== "manual")
+      throw new HttpError("Your account can enter schedules manually but cannot upload Excel files.", 403);
     const canUpload =
       actor.isAdmin || actor.direction === "both" ||
       actor.direction === input.deliveryType ||

@@ -691,6 +691,7 @@ export default function TruckQueue({ today }: { today: string }) {
     lines: [{ item: "1", material: "", product: "", quantity: "", materialType: "", expectedBags: "", actualBags: "" }],
   });
   const [showManualEntry, setShowManualEntry] = useState(false);
+  const [importEntry, setImportEntry] = useState<"excel" | "manual">("excel");
   const [manualForm, setManualForm] = useState<ManualForm>(blankManualForm);
   const setMF = (patch: Partial<ManualForm>) => setManualForm((f) => ({ ...f, ...patch }));
   const setLine = (i: number, patch: Partial<ManualLine>) =>
@@ -1137,15 +1138,18 @@ export default function TruckQueue({ today }: { today: string }) {
                         setImportError("");
                         try {
                           setImportRows(await parseInboundWorkbook(file));
+                          setImportEntry("excel");
                         } catch (error) {
                           setImportError(error instanceof Error ? error.message : "Unable to read the Excel workbook.");
                           toast.error(error instanceof Error ? error.message : "Unable to read the Excel workbook.");
                         }
                       }}
                     />
-                    <button className="btn btn-outline" onClick={() => importInput.current?.click()} disabled={importBusy}>
-                      <Upload size={16} /> Upload {queueType === "return" ? "Return Delivery" : queueType === "outbound" ? "outbound" : "inbound"} Excel
-                    </button>
+                    {state.actor.role !== "guard" && (
+                      <button className="btn btn-outline" onClick={() => importInput.current?.click()} disabled={importBusy}>
+                        <Upload size={16} /> Upload {queueType === "return" ? "Return Delivery" : queueType === "outbound" ? "outbound" : "inbound"} Excel
+                      </button>
+                    )}
                     <button className="btn btn-outline" onClick={() => { const f = blankManualForm(); setManualForm({ ...f, docType: queueType === "outbound" ? "DO" : "PO" }); setShowManualEntry(true); }} disabled={importBusy}>
                       <Plus size={16} /> Manual entry
                     </button>
@@ -2930,6 +2934,7 @@ export default function TruckQueue({ today }: { today: string }) {
               if (!rows.length) return;
               setShowManualEntry(false);
               setImportError("");
+              setImportEntry("manual");
               setImportRows(rows);
             }}>Review entry</button>
           </div>
@@ -2970,7 +2975,7 @@ export default function TruckQueue({ today }: { today: string }) {
                 const response = await fetch("/api/inbound-import", {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ plant, deliveryType: queueType, rows: importRows }),
+                  body: JSON.stringify({ plant, deliveryType: queueType, rows: importRows, entry: importEntry }),
                 });
                 const result = await response.json();
                 if (!response.ok) throw new Error(result.error || "Unable to import the schedule.");
